@@ -1,0 +1,14 @@
+[server]
+address = "127.0.0.1"
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#AD3B0B"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F7F4F1"
+textColor = "#252323"
+font = "sans serif"

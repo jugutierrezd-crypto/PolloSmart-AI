@@ -1,0 +1,9 @@
+# Telegram customer bot and optional OpenAI-compatible HTTP adapter.
+python-telegram-bot==22.8
+httpx==0.28.1
+# Offline test suite.
+pytest==9.2.0
+# Local administration dashboard and reporting.
+streamlit==1.68.0
+pandas==3.1.2
+plotly==6.9.0

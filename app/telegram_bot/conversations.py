@@ -1,0 +1,265 @@
+"""Transport-independent conversation and explicit confirmation protocol."""
+import asyncio
+import re
+import unicodedata
+from uuid import uuid4
+
+from app.agents.customer.provider import load_skills, validate_intent
+from app.services.customer_orders import checkout_details
+from app.telegram_bot.messages import HELP, PROMPTS, Reply, cart_text, cop, order_text
+from app.tools.customer_tools import CustomerTools
+
+FIELDS = ('name', 'phone', 'address', 'notes', 'payment')
+DEFAULTS = ('Nombre', '1234567', 'Calle 1', '', 'efectivo')
+BUTTONS = {'Ver carta': '/menu', 'Realizar pedido': '/pedido', 'Ver carrito': '/carrito',
+           'Consultar mis pedidos': '/mispedidos', 'Cancelar pedido': '/cancelar', 'Ayuda': '/ayuda'}
+ALIASES = {'hola': '/start', 'buenas': '/start', 'carta': '/menu', 'menu': '/menu',
+           'quiero hacer un pedido': '/pedido', 'carrito': '/carrito', 'mis pedidos': '/mispedidos',
+           'ayuda': '/ayuda', 'cancelar pedido': '/cancelar', 'finalizar': '/finalizar'}
+
+
+def normalized(value):
+    return ''.join(c for c in unicodedata.normalize('NFD', value.casefold()) if not unicodedata.combining(c))
+
+
+def words(value):
+    return [word.removesuffix('s') for word in re.findall(r'[a-z0-9]+', normalized(value))
+            if word not in ('de', 'del', 'el', 'la')]
+
+
+def product_matches(query, products):
+    wanted = words(query)
+    return [p for p in products if words(p['name']) == wanted] or [
+        p for p in products if wanted and all(word in words(p['name']) for word in wanted)]
+
+
+class CustomerConversation:
+    def __init__(self, orders, provider=None):
+        self.orders = orders
+        self.provider = provider
+        self.skills = load_skills()
+
+    def skill(self, name):
+        return self.skills[name]['message']
+
+    def menu(self, tools, page=0):
+        products = tools.products()
+        visible = products[page * 8:page * 8 + 8]
+        if not visible:
+            return Reply('No hay más productos disponibles.')
+        buttons = [(f"Agregar {p['name'][:40]}", f"add:{p['id']}:1") for p in visible]
+        if page:
+            buttons.append(('Anterior', f'menu:{page - 1}'))
+        if (page + 1) * 8 < len(products):
+            buttons.append(('Siguiente', f'menu:{page + 1}'))
+        return Reply(self.skill('carta') + '\n' + '\n'.join(
+            f"• {p['name'][:80]}: {cop(p['price'])} — {p['description'][:100]}" for p in visible), tuple(buttons))
+
+    def cart(self, tools, cart=None):
+        cart = cart if cart is not None else tools.cart()
+        if not cart or not cart['items']:
+            return Reply('Tu carrito está vacío. Usá /menu para ver qué podés agregar.')
+        return Reply(cart_text(cart), (('Finalizar pedido', f"checkout:{cart['id']}"),))
+
+    def prompt(self, field):
+        message = {'name': self.skill('datos'), 'address': self.skill('domicilio'), **PROMPTS}[field]
+        if field == 'payment':
+            return Reply(message, (('Efectivo', 'payment:efectivo'), ('Transferencia', 'payment:transferencia')))
+        return Reply(message)
+
+    def checkout(self, tools, session, order_id=None):
+        cart = tools.cart()
+        if not cart or not cart['items'] or order_id not in (None, cart['id']):
+            return Reply('No hay un carrito vigente con productos para confirmar.')
+        session['checkout'] = {'cart': cart, 'fields': [], 'key': uuid4().hex}
+        return self.prompt('name')
+
+    def collect(self, session, value):
+        checkout = session['checkout']
+        fields = checkout['fields']
+        index = len(fields)
+        if index == len(FIELDS):
+            return Reply('Revisá el resumen y usá el botón «Confirmar pedido», o /carrito para modificarlo.')
+        if index == 3 and normalized(value) in ('sin observaciones', 'ninguna', 'no'):
+            value = ''
+        if index == 4:
+            value = normalized(value)
+        pending = (*fields, value, *DEFAULTS[index + 1:])
+        validated = checkout_details(*pending)
+        fields.append(validated[index])
+        if len(fields) < len(FIELDS):
+            return self.prompt(FIELDS[len(fields)])
+        name, phone, address, notes, payment = fields
+        cart = checkout['cart']
+        return Reply(f'{cart_text(cart)}\nNombre: {name}\nTeléfono: {phone}\nDirección: {address}'
+                     f'\nObservaciones: {notes or "Sin observaciones"}\nMétodo de pago: {payment} '
+                     '(pago pendiente)\nConfirmá solo si todos los datos son correctos.',
+                     (('Confirmar pedido', f"confirm:{cart['id']}:{checkout['key']}"),))
+
+    def edit(self, tools, session, mode, product_id, quantity=0):
+        if not 1 <= quantity <= 99 and mode != 'remove':
+            return Reply('Ingresá una cantidad entre 1 y 99.')
+        cart = tools.create_draft() if mode == 'add' else tools.cart()
+        if not cart:
+            return Reply('No hay un carrito para editar.')
+        if mode == 'add':
+            cart = tools.add_product(cart['id'], product_id, quantity)
+        elif mode == 'set':
+            cart = tools.change_quantity(cart['id'], product_id, quantity)
+        else:
+            cart = tools.remove_product(cart['id'], product_id)
+        session.pop('checkout', None)
+        return self.cart(tools, cart)
+
+    def listing(self, tools, before=None):
+        orders = tools.orders(before)
+        if not orders:
+            return Reply('No encontré más pedidos confirmados.')
+        buttons = tuple((f"Estado #{o['id']}", f"status:{o['id']}") for o in orders)
+        if len(orders) == 10:
+            buttons += (('Pedidos anteriores', f"orders:{orders[-1]['id']}"),)
+        return Reply('\n'.join(order_text(o) for o in orders), buttons)
+
+    def command(self, tools, session, message):
+        command, _, args = message.partition(' ')
+        command = command.split('@', 1)[0].lower()
+        if command != '/finalizar':
+            session.pop('checkout', None)
+        if command == '/start':
+            notice = ('\nModo inteligente: algunos mensajes libres pueden enviarse al proveedor configurado. '
+                      'Compartí los datos de entrega solo cuando el bot los solicite.' if self.provider else '')
+            return Reply(self.skill('atencion') + notice)
+        if command == '/menu':
+            return self.menu(tools)
+        if command == '/pedido':
+            draft = tools.create_draft()
+            menu = self.menu(tools)
+            return Reply(f"Borrador #{draft['id']}. {self.skill('pedidos')}\n\n{menu.text}", menu.buttons)
+        if command == '/carrito':
+            return self.cart(tools)
+        if command == '/mispedidos':
+            return self.listing(tools)
+        if command == '/estado':
+            if re.fullmatch(r'[0-9]{1,19}', args.strip()):
+                return order_text_reply(tools.status(int(args)))
+            return Reply('Indicá el número de pedido. Ejemplo: /estado 12.')
+        if command == '/cancelar':
+            match = re.fullmatch(r'([0-9]{1,19})\s+(.+)', args.strip())
+            if match:
+                return Reply(tools.request_cancellation(int(match[1]), match[2]))
+            cart = tools.cart()
+            buttons = (('Descartar borrador', f"discard:{cart['id']}"),) if cart else ()
+            return Reply(self.skill('cancelaciones'), buttons)
+        if command == '/ayuda':
+            return Reply(HELP)
+        if command == '/finalizar':
+            return self.checkout(tools, session)
+        return Reply(self.skill('seguridad'))
+
+    def callback(self, tools, session, data):
+        if match := re.fullmatch(r'confirm:([0-9]{1,19}):([a-f0-9]{32})', data):
+            order_id, key = int(match[1]), match[2]
+            pending = session.get('checkout', {})
+            if pending.get('key') == key and len(pending['fields']) == len(FIELDS):
+                order = tools.confirm_order(order_id, key, pending['cart'], tuple(pending['fields']))
+                session.pop('checkout', None)
+            else:
+                order = tools.confirm_order(order_id, key)
+            return Reply(f"Confirmación registrada para el pedido #{order_id}. Estado actual: {order['status']}.")
+        if match := re.fullmatch(r'payment:(efectivo|transferencia)', data):
+            if len(session.get('checkout', {}).get('fields', [])) == 4:
+                return self.collect(session, match[1])
+        if match := re.fullmatch(r'add:([0-9]{1,19}):([0-9]{1,2})', data):
+            if any(p['id'] == int(match[1]) for p in tools.products()):
+                return self.edit(tools, session, 'add', int(match[1]), int(match[2]))
+            return Reply('Ese producto ya no está disponible.')
+        if match := re.fullmatch(r'(menu|checkout|discard|status|orders):([0-9]{1,19})', data):
+            action, number = match[1], int(match[2])
+            if action == 'menu':
+                return self.menu(tools, number)
+            if action == 'checkout':
+                return self.checkout(tools, session, number)
+            if action == 'status':
+                return order_text_reply(tools.status(number))
+            if action == 'orders':
+                return self.listing(tools, number)
+            if action == 'discard':
+                cart = tools.cart()
+                if cart and cart['id'] == number:
+                    result = tools.discard_draft(number)
+                    session.pop('checkout', None)
+                    return Reply(result)
+        return Reply('Ese botón ya no está vigente. Usá /ayuda o volvé a abrir el menú.')
+
+    async def natural(self, tools, session, message):
+        query = normalized(message)
+        if match := re.fullmatch(r'(?:estado(?: del pedido)?|pedido)\s+#?([0-9]{1,19})', query):
+            return self.command(tools, session, f'/estado {match[1]}')
+        if match := re.fullmatch(r'cancelar(?: pedido)?\s+#?([0-9]{1,19})\s+(.+)', message, re.I):
+            return self.command(tools, session, f'/cancelar {match[1]} {match[2]}')
+        mode, quantity, product = 'add', 1, None
+        if match := re.fullmatch(r'(?:cambiar|dejar)(?: a)?\s+([0-9]{1,2})\s+(.+)', query):
+            mode, quantity, product = 'set', int(match[1]), match[2]
+        elif match := re.fullmatch(r'(?:quitar|eliminar)\s+(.+)', query):
+            mode, quantity, product = 'remove', 0, match[1]
+        elif match := re.fullmatch(r'(?:(?:agrega|agregar|agregame|quiero|dame)\s+)?(\d{1,2})\s+(.+)', query):
+            quantity, product = int(match[1]), match[2]
+        elif match := re.fullmatch(r'(?:agrega|agregar|agregame|quiero|dame)\s+(.+)', query):
+            product = match[1]
+        catalog = tools.products()
+        cart = tools.cart() if mode in ('set', 'remove') else None
+        source = list({i['product_id']: {'id': i['product_id'], 'name': i['name']} for i in cart['items']}.values()) if cart else catalog
+        unrecognized_product = bool(product and re.fullmatch(r'[a-z ]{2,100}', product))
+        if unrecognized_product:
+            matches = product_matches(product, source)
+            if len(matches) == 1:
+                return self.edit(tools, session, mode, matches[0]['id'], quantity)
+            if matches:
+                return Reply('¿A cuál producto te referís? ' + ', '.join(p['name'][:80] for p in matches[:8]) + '.')
+        if self.provider is not None and len(message) <= 300:
+            try:
+                instructions = tuple(skill['instruction'] for skill in self.skills.values())
+                intent = validate_intent(await asyncio.wait_for(self.provider.interpret(
+                    message=message, instructions=instructions, catalog=catalog), timeout=4), catalog)
+            except Exception:
+                intent = None  # Intent provider is optional; do not log raw errors or message content.
+            if intent:
+                if intent['action'] == 'menu':
+                    return self.menu(tools)
+                if intent['action'] == 'help':
+                    return Reply(HELP)
+                if intent['action'] == 'cart':
+                    return self.cart(tools)
+                product = next(p for p in catalog if p['id'] == intent['product_id'])
+                return Reply(f"¿Querés agregar {intent['quantity']} × {product['name'][:80]}?",
+                             (('Agregar al carrito', f"add:{product['id']}:{intent['quantity']}"),))
+        if unrecognized_product:
+            return Reply('No pude identificar ese producto. Usá /menu o indicá el nombre de la carta.')
+        return Reply(self.skill('seguridad'))
+
+    async def respond(self, sender, session, *, message='', callback=None):
+        tools = CustomerTools(self.orders, sender)
+        try:
+            if callback is not None:
+                return self.callback(tools, session, callback)
+            message = message.strip()
+            if len(message) > 500:
+                return Reply('El mensaje es demasiado largo. Usá hasta 500 caracteres.')
+            if message.startswith('/') or message in BUTTONS:
+                return self.command(tools, session, BUTTONS.get(message, message))
+            if 'checkout' in session:
+                if not message:
+                    return Reply('Escribí el dato solicitado o usá /carrito para volver.')
+                return self.collect(session, message)
+            if alias := ALIASES.get(normalized(message)):
+                return self.command(tools, session, alias)
+            return await self.natural(tools, session, message)
+        except ValueError as error:
+            explanation = str(error)
+            if explanation.startswith(('Expected ', 'Record not found', 'Discount exceeds', 'Only ', 'Cannot ')):
+                explanation = 'No pude aplicar la operación. Revisá la carta, los datos o el número de pedido.'
+            return Reply(explanation)
+
+
+def order_text_reply(order):
+    return Reply(order_text(order))

@@ -1,0 +1,87 @@
+.env*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.sqlite*
+*.db*
+*.pem
+*.key
+credentials.*
+secrets.*
+secrets/
+*.tmp
+*~
+/data/*
+!/data/.gitkeep
+/prueba_telegram.py
+/.atl/
+
+# Entorno virtual
+.venv/
+venv/
+
+# Credenciales
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Bases de datos
+data/*
+!data/.gitkeep
+*.sqlite*
+*.db
+*.db-*
+*.bak
+
+# Archivos temporales
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+
+# Agentes y sesiones locales
+.atl/
+.gentle-shell/
+odd/
+
+# Script inicial de prueba
+prueba_telegram.py
+
+# Entorno virtual
+.venv/
+venv/
+
+# Credenciales
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Bases de datos
+data/*
+!data/.gitkeep
+*.sqlite*
+*.db
+*.db-*
+*.bak
+
+# Archivos temporales
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+
+# Agentes y sesiones locales
+.atl/
+.gentle-shell/
+odd/
+
+# Script inicial de prueba
+prueba_telegram.py

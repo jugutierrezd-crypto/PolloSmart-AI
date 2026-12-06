@@ -1,0 +1,4 @@
+{
+  "instruction": "La cancelación depende del estado; nunca prometas reembolsos ni aprobaciones.",
+  "message": "Indicá el número de pedido y el motivo. Ejemplo: /cancelar 12 Cambié de planes."
+}

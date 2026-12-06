@@ -1,0 +1,72 @@
+"""Read models for operations; writes belong to the restaurant service."""
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from app.database.sqlite import transaction
+
+BOGOTA = ZoneInfo('America/Bogota')
+
+
+def order_page(path, start, end, *, statuses, search='', method=None, offset=0, size=40,
+               pending_only=False):
+    if not statuses or end < start:
+        return [], False
+    lower = datetime.combine(start, time.min, BOGOTA).astimezone(UTC)
+    upper = datetime.combine(end + timedelta(days=1), time.min, BOGOTA).astimezone(UTC)
+    joined = '''FROM orders o JOIN customers c ON c.id = o.customer_id
+                LEFT JOIN cancellation_requests r ON r.order_id = o.id
+                LEFT JOIN cancellations x ON x.order_id = o.id'''
+    clauses = ['o.created_at >= ?', 'o.created_at < ?',
+               'o.status IN (' + ','.join('?' for _ in statuses) + ')']
+    params = [lower.strftime('%Y-%m-%d %H:%M:%S'), upper.strftime('%Y-%m-%d %H:%M:%S'), *statuses]
+    search = search.strip().lstrip('#').strip()
+    if search:
+        if search.isascii() and search.isdecimal():
+            clauses.append('CAST(o.id AS TEXT) = ?')
+            params.append(search.lstrip('0') or '0')
+        else:
+            clauses.append('instr(casefold(coalesce(o.customer_name, c.name)), ?) > 0')
+            params.append(search.casefold())
+    if method:
+        clauses.append('o.payment_method = ?')
+        params.append(method)
+    if pending_only:
+        clauses.append("r.status = 'PENDIENTE' AND r.rejected_at IS NULL")
+    with transaction(path, write=False) as db:
+        db.create_function('casefold', 1, str.casefold, deterministic=True)
+        rows = [dict(row) for row in db.execute('''SELECT o.*, coalesce(o.customer_name, c.name) AS display_name,
+                coalesce(o.customer_phone, c.phone) AS display_phone,
+                CASE WHEN r.rejected_at IS NOT NULL THEN 'RECHAZADA' ELSE r.status END AS request_status,
+                r.reason AS request_reason,
+                x.reason AS cancellation_reason, x.actor AS cancellation_actor,
+                x.order_value AS cancelled_value, x.incurred_cost, x.refunded,
+                (SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
+                 AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL) AS confirmed_at
+                ''' + joined + ' WHERE ' + ' AND '.join(clauses) +
+                ' ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?', (*params, size + 1, offset))]
+        if len(rows) > size:
+            more = True
+            rows.pop()
+        else:
+            more = False
+        if rows:
+            items = {row['id']: [] for row in rows}
+            for item in db.execute('''SELECT i.*, p.name AS product_name FROM order_items i
+                    JOIN products p ON p.id = i.product_id WHERE i.order_id IN ('''
+                    + ','.join('?' for _ in items) + ') ORDER BY i.id', tuple(items)):
+                items[item['order_id']].append(dict(item))
+            for row in rows:
+                row['items'] = items[row['id']]
+    return rows, more
+
+
+def payment_methods(path):
+    with transaction(path, write=False) as db:
+        return [row[0] for row in db.execute('''SELECT DISTINCT payment_method FROM orders
+                WHERE payment_method IS NOT NULL ORDER BY payment_method''')]
+
+
+def earliest_order_date(path, fallback):
+    with transaction(path, write=False) as db:
+        stamp = db.execute('SELECT min(created_at) FROM orders').fetchone()[0]
+    return min(datetime.fromisoformat(stamp).replace(tzinfo=UTC).astimezone(BOGOTA).date(), fallback) if stamp else fallback

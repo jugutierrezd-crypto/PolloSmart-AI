@@ -1,0 +1,75 @@
+"""Run the PolloSmart Telegram bot via long polling."""
+import asyncio
+import logging
+import os
+import sqlite3
+from contextlib import suppress
+
+from telegram import Update
+from telegram.ext import Application, CallbackQueryHandler, MessageHandler, filters
+
+from app.agents.customer.openai_compatible import OpenAICompatible
+from app.database.sqlite import configured_db_path, initialize
+from app.services.customer_orders import CustomerOrders
+from app.services.restaurant import Restaurant
+from app.telegram_bot.conversations import CustomerConversation
+from app.telegram_bot.handlers import handle, handle_error
+from app.telegram_bot.outbox import deliver_pending
+
+
+def build_application(token, db_path, delivery_fee=5000, provider=None):
+    conversation = CustomerConversation(CustomerOrders(Restaurant(db_path), delivery_fee), provider)
+    outbox_task = None
+
+    async def drain(app):
+        while True:
+            try:
+                await deliver_pending(db_path, app.bot.send_message)
+            except sqlite3.OperationalError:
+                logging.getLogger(__name__).warning('No se pudo procesar la cola de Telegram; se reintentará.')
+            await asyncio.sleep(2)
+
+    async def start_outbox(app):
+        nonlocal outbox_task
+        outbox_task = asyncio.create_task(drain(app))
+
+    async def stop_outbox(app):
+        if outbox_task is not None:
+            outbox_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await outbox_task
+
+    app = (Application.builder().token(token).concurrent_updates(False)
+           .post_init(start_outbox).post_stop(stop_outbox).build())
+    app.bot_data['conversation'] = conversation
+    app.add_handler(CallbackQueryHandler(handle))
+    app.add_handler(MessageHandler(filters.TEXT, handle))
+    app.add_error_handler(handle_error)
+    return app
+
+
+def main():
+    # Third-party logs can include Bot API URLs (which embed the token).
+    handler = logging.StreamHandler()
+    handler.addFilter(lambda record: record.name in ('app.telegram_bot.handlers', __name__))
+    logging.basicConfig(handlers=[handler], level=logging.WARNING, force=True)
+    token = os.getenv('TELEGRAM_BOT_TOKEN')
+    if not token or not token.strip():
+        raise SystemExit('Configurá TELEGRAM_BOT_TOKEN antes de iniciar el bot.')
+    try:
+        path = configured_db_path()
+        fee = int(os.getenv('POLLOSMART_DELIVERY_FEE', '5000'))
+        mode = os.getenv('POLLOSMART_AI_MODE', 'deterministic')
+        if mode not in ('deterministic', 'intelligent'):
+            raise ValueError('Invalid mode')
+        provider = (OpenAICompatible(os.environ['POLLOSMART_AI_ENDPOINT'], os.environ['POLLOSMART_AI_MODEL'],
+                                     os.getenv('POLLOSMART_AI_KEY')) if mode == 'intelligent' else None)
+        app = build_application(token.strip(), path, fee, provider)
+        initialize(path)
+        app.run_polling(allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY])
+    except Exception:
+        raise SystemExit('No se pudo iniciar el bot. Revisá la configuración, la base y la conexión.') from None
+
+
+if __name__ == '__main__':
+    main()

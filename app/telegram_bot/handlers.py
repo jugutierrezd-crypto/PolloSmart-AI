@@ -1,0 +1,38 @@
+"""Adapter for private messages from verified Telegram senders."""
+import logging
+
+from telegram.constants import ChatType
+from telegram.error import TelegramError
+
+from app.telegram_bot.keyboards import HOME, inline
+
+
+async def handle(update, context):
+    query = update.callback_query
+    chat, sender, message = update.effective_chat, update.effective_user, update.effective_message
+    if query:
+        try:
+            await query.answer()
+        except TelegramError:
+            # An expired acknowledgement must not prevent an idempotent retry.
+            pass
+    if not (chat and sender and message and chat.type == ChatType.PRIVATE and not sender.is_bot):
+        return
+    if query and not isinstance(query.data, str):
+        return
+    conversation = context.bot_data['conversation']
+    reply = await conversation.respond(sender.id, context.user_data, message=message.text or '',
+                                       callback=query.data if query else None)
+    await message.reply_text(reply.text, reply_markup=inline(reply.buttons) if reply.buttons else HOME)
+
+
+async def handle_error(update, context):
+    # PTB/HTTP exceptions can contain URLs, request data or message text.
+    logging.getLogger(__name__).warning('No se pudo procesar un evento de Telegram.')
+    message = getattr(update, 'effective_message', None)
+    chat = getattr(update, 'effective_chat', None)
+    if message is not None and chat is not None and chat.type == ChatType.PRIVATE:
+        try:
+            await message.reply_text('Ocurrió un problema. Intentá nuevamente en unos segundos.')
+        except TelegramError:
+            pass

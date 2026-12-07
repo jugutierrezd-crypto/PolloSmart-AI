@@ -219,7 +219,7 @@ def test_catalog_read_failure_can_be_retried(catalog_db, monkeypatch):
         app = render(catalog_db, 'products(path)')
         assert not app.exception
         assert [item.value for item in app.error] == [
-            'No se pudo cargar el catálogo. Puedes reintentar.',
+            'No se pudo cargar el catálogo. Podés reintentar.',
         ]
         assert not app.text_input and not app.dataframe
     widget(app.button, 'Reintentar carga').click().run()

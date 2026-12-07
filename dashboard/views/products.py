@@ -84,7 +84,7 @@ def _editor(catalog, option):
             except (ValueError, sqlite3.IntegrityError):
                 st.error('No se pudo guardar. Revisá los datos obligatorios y que el SKU no esté repetido.')
             except sqlite3.Error:
-                st.error('No se pudo guardar en el catálogo. Puedes volver a intentarlo.')
+                st.error('No se pudo guardar en el catálogo. Podés volver a intentarlo.')
             else:
                 st.session_state.catalog_notice = 'Producto guardado.'
                 st.rerun()
@@ -105,7 +105,7 @@ def products(path):
         with st.spinner('Cargando catálogo…'):
             records = catalog.list_products()
     except sqlite3.Error:
-        st.error('No se pudo cargar el catálogo. Puedes reintentar.')
+        st.error('No se pudo cargar el catálogo. Podés reintentar.')
         st.button('Reintentar carga')  # Clicking reruns the catalog query.
         return
 

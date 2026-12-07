@@ -135,7 +135,7 @@ def test_shift_overview_filters_and_private_details(monkeypatch, tmp_path):
     assert [b.key for b in app.button if b.key and b.key.startswith('open-')] == [f'open-{sold}']
     history_states = app.multiselect(key='Historial-states')
     assert history_states.value == ['COMPLETADO', 'CANCELADO']
-    assert history_states.options == ['Completado', 'Cancelado', 'Borrador', 'En espera', 'En proceso', 'Enviado']
+    assert history_states.options == ['Entregado', 'Cancelado', 'Sin confirmar', 'En espera', 'En preparación', 'En camino']
     history_states.set_value(['EN_ESPERA', 'EN_PROCESO', 'ENVIADO']).run()
     assert {b.key for b in app.button if b.key and b.key.startswith('open-')} == {
         f'open-{number}' for number in (old_waiting, waiting, pending, sent)}

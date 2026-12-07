@@ -131,7 +131,7 @@ def test_board_and_list_match_with_stable_confirmation_ties(board):
     preparing = board.create(state='EN_PROCESO')
     app = board.open()
     assert ids(app) == [first_tie, second_tie, later, preparing]
-    assert [heading.value for heading in app.subheader] == ['○ En espera', '◐ En proceso', '→ Enviado']
+    assert [heading.value for heading in app.subheader] == ['○ En espera', '◐ En preparación', '→ En camino']
     app.radio(key='Pedidos-layout').set_value('Lista compacta').run()
     assert ids(app) == [first_tie, second_tie, preparing, later]
     assert not app.subheader

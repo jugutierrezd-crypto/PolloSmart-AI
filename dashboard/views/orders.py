@@ -5,22 +5,23 @@ from datetime import UTC, datetime
 import pandas as pd
 import streamlit as st
 
+from app.order_states import STATE_NAMES, state_name
 from app.services.restaurant import NEXT_STATUS, Restaurant
 from dashboard.order_queries import (ACTIVE_STATES, BOGOTA, attention_orders, earliest_order_date,
                                      order_contact, order_page, payment_methods)
 from dashboard.ui import automatic_refresh_available, preserve_widgets, refresh_region, waiting_threshold
 
 STATES = {
-    'EN_ESPERA': ('○', 'En espera', '#AD3B0B'),
-    'EN_PROCESO': ('◐', 'En proceso', '#2453A6'),
-    'ENVIADO': ('→', 'Enviado', '#7041A6'),
-    'COMPLETADO': ('🟢', 'Completado', '#247047'),
-    'CANCELADO': ('🔴', 'Cancelado', '#A22E3B'),
-    'BORRADOR': ('⚪', 'Borrador', '#5A5552'),
+    'EN_ESPERA': ('○', STATE_NAMES['EN_ESPERA'], '#AD3B0B'),
+    'EN_PROCESO': ('◐', STATE_NAMES['EN_PROCESO'], '#2453A6'),
+    'ENVIADO': ('→', STATE_NAMES['ENVIADO'], '#7041A6'),
+    'COMPLETADO': ('🟢', STATE_NAMES['COMPLETADO'], '#247047'),
+    'CANCELADO': ('🔴', STATE_NAMES['CANCELADO'], '#A22E3B'),
+    'BORRADOR': ('⚪', STATE_NAMES['BORRADOR'], '#5A5552'),
 }
 
-NEXT_ACTIONS = {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar como enviado',
-                'ENVIADO': 'Completar pedido'}
+NEXT_ACTIONS = {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar en camino',
+                'ENVIADO': 'Marcar como entregado'}
 HISTORY_DEFAULT = ('COMPLETADO', 'CANCELADO')
 HISTORY_STATES = (*HISTORY_DEFAULT, 'BORRADOR', *ACTIVE_STATES)
 PENDING_VIEW = 'Solicitudes pendientes'
@@ -81,6 +82,10 @@ def local_time(value):
 
 def state_label(value):
     return STATES[value][1]
+
+
+def history_state(value):
+    return state_name(value) if value else 'Sin registrar'
 
 
 def readable(value):
@@ -164,7 +169,7 @@ def _detail(path, page, order_id):
     with st.expander('Cambios de estado y pagos'):
         for entry in restaurant.history(order_id):
             st.text(f"{local_time(entry['changed_at']):%d/%m/%Y %H:%M} · "
-                    f"{readable(entry['old_status'])} → {readable(entry['new_status'])} · {entry['actor']}")
+                    f"{history_state(entry['old_status'])} → {history_state(entry['new_status'])} · {entry['actor']}")
         for payment in order['payments']:
             st.text(f"{local_time(payment['created_at']):%d/%m/%Y %H:%M} · {payment['method']} · "
                     f"{readable(payment['status'])} · {cop(payment['amount'])}")

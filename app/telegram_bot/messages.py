@@ -1,6 +1,8 @@
 """Spanish customer-facing formatting; amounts are already computed by the service."""
 from dataclasses import dataclass
 
+from app.order_states import STATE_NAMES
+
 
 @dataclass(frozen=True)
 class Reply:
@@ -27,14 +29,8 @@ PAYMENT_METHODS = {
 }
 PROMPTS['payment'] = '💳 ¿Cómo querés pagar?\n' + '\n'.join(PAYMENT_METHODS.values()) + f'\n\n{PAYMENT_NOTE}'
 TRANSFER_GENERIC = 'El restaurante te va a enviar los datos para transferir. Guardá el comprobante para enviarlo.'
-STATUS = {
-    'BORRADOR': '📝 Sin confirmar',
-    'EN_ESPERA': '⏳ En espera',
-    'EN_PROCESO': '👨‍🍳 En preparación',
-    'ENVIADO': '🛵 En camino',
-    'COMPLETADO': '✅ Entregado',
-    'CANCELADO': '❌ Cancelado',
-}
+ICONS = {'BORRADOR': '📝', 'EN_ESPERA': '⏳', 'EN_PROCESO': '👨‍🍳', 'ENVIADO': '🛵', 'COMPLETADO': '✅', 'CANCELADO': '❌'}
+STATUS = {code: f'{ICONS[code]} {name}' for code, name in STATE_NAMES.items()}
 
 
 def cop(value):

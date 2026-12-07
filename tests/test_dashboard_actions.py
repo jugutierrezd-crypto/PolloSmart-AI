@@ -125,29 +125,29 @@ def submit_transition(restaurant, old, new, action, message):
 def test_waiting_order_starts_preparation(restaurant):
     app, order_id = submit_transition(restaurant, 'EN_ESPERA', 'EN_PROCESO', 'Iniciar preparación',
                                       '👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.')
-    assert app.subheader[0].value == f'Pedido #{order_id} · En proceso'
+    assert app.subheader[0].value == f'Pedido #{order_id} · En preparación'
     button(app, 'Volver al listado').click().run()
-    assert app.button(key=f'open-{order_id}').label == f'Marcar como enviado · #{order_id}'
+    assert app.button(key=f'open-{order_id}').label == f'Marcar en camino · #{order_id}'
 
 
 def test_preparing_order_moves_to_sent_lane(restaurant):
-    app, order_id = submit_transition(restaurant, 'EN_PROCESO', 'ENVIADO', 'Marcar como enviado',
+    app, order_id = submit_transition(restaurant, 'EN_PROCESO', 'ENVIADO', 'Marcar en camino',
                                       '🛵 ¡Tu pedido está en camino!')
     button(app, 'Volver al listado').click().run()
     waiting, preparing, sent = app.columns[-3:]
     assert not waiting.button and not preparing.button
-    assert [element.label for element in sent.button] == [f'Completar pedido · #{order_id}']
+    assert [element.label for element in sent.button] == [f'Marcar como entregado · #{order_id}']
 
 
 def test_sent_order_completion_moves_to_history(restaurant):
-    app, order_id = submit_transition(restaurant, 'ENVIADO', 'COMPLETADO', 'Completar pedido',
+    app, order_id = submit_transition(restaurant, 'ENVIADO', 'COMPLETADO', 'Marcar como entregado',
                                       '✅ Pedido entregado. ¡Gracias por elegir PolloSmart!')
     assert f'open-{order_id}' not in [element.key for element in app.button]
     app.radio(key='navigation').set_value('Historial').run()
     assert not app.exception and not app.error
     assert app.button(key=f'open-{order_id}').label == f'Ver detalle · #{order_id}'
     open_order(app, order_id)
-    assert app.subheader[0].value == f'Pedido #{order_id} · Completado'
+    assert app.subheader[0].value == f'Pedido #{order_id} · Entregado'
 
 
 def test_pending_cancellation_approval(restaurant):
@@ -222,7 +222,7 @@ def test_excessive_approval_refund_is_inline_and_atomic(restaurant):
     before = snapshot(restaurant, order_id)
     submit_cancel(app, 'Aprobar solicitud', refund=2100)
     assert [item.value for item in app.error] == [REFUND_ERROR]
-    assert not app.success and app.subheader[0].value == f'Pedido #{order_id} · En proceso'
+    assert not app.success and app.subheader[0].value == f'Pedido #{order_id} · En preparación'
     assert CustomerOrders(restaurant, 0).status(OWNER, order_id)['cancellation_pending']
     assert snapshot(restaurant, order_id) == before
 

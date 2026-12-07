@@ -127,7 +127,7 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 
 ## Estados y cancelaciones
 
-`BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO → COMPLETADO`. El cliente solo llega a `EN_ESPERA` al confirmar; los demás cambios son del administrador. Los borradores no son ventas.
+`BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO → COMPLETADO`. El bot y el panel muestran los mismos nombres (definidos en `app/order_states.py`): Sin confirmar, En espera, En preparación, En camino, Entregado y Cancelado. El cliente solo llega a `EN_ESPERA` al confirmar; los demás cambios son del administrador. Los borradores no son ventas.
 
 | Estado | Acción del cliente |
 |---|---|
@@ -184,7 +184,7 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (559 pruebas y 143 subpruebas, offline):
+**Implementado y probado** (571 pruebas y 143 subpruebas, offline):
 
 - Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
 - Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
@@ -194,6 +194,5 @@ data/                  bases SQLite locales (ignoradas por Git)
 **Pendiente:**
 
 - Recibir el comprobante de transferencia en el bot (hoy solo procesa texto).
-- Unificar los nombres de estado entre panel («En proceso», «Enviado», «Completado») y bot («En preparación», «En camino», «Entregado»).
 - Agente administrativo (vista Asistente IA) y evaluación con un modelo real.
 - Verificación manual con el bot real en Telegram y del panel en un celular (375 px).

@@ -1,4 +1,5 @@
 """Bogotá-period financial widgets and restricted reports."""
+from collections import Counter
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -8,6 +9,7 @@ import streamlit as st
 from app.services.analytics import Analytics
 from app.services.catalog import Catalog
 from dashboard.order_queries import BOGOTA
+from dashboard.ui import preserve_widgets
 from dashboard.views.orders import STATES, cop, state_label
 
 COMPLETION_FALLBACK_CAPTION = 'Sin historial de finalización se usa la fecha de creación del pedido.'
@@ -57,7 +59,7 @@ def report_charts(daily, states, products):
             st.info('No hay pedidos para el período.')
     st.subheader('Productos más vendidos')
     if products:
-        frame = pd.DataFrame(products[:10], columns=['Producto', 'Unidades'])
+        frame = pd.DataFrame(products, columns=['Producto', 'Unidades'])
         chart = px.bar(frame, x='Unidades', y='Producto', orientation='h', color_discrete_sequence=['#AD3B0B'])
         chart.update_yaxes(autorange='reversed')
         st.plotly_chart(chart, config={'displayModeBar': False, 'locale': 'es'})
@@ -111,14 +113,247 @@ def history_export(path):
     return render
 
 
+_CATEGORIES = ('Ventas', 'Rentabilidad', 'Productos', 'Cancelaciones')
+_CATEGORY_KEY = 'statistics-category'
+_COMPARE_KEY = 'statistics-compare'
+_DAYS = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
+_PERIOD = 'Período'
+
+
+def profit(report):
+    totals = report['totals']
+    if report['completeness']['incomplete_order_items']:
+        return None, None
+    sales, cost = totals['completed_sales'], totals['product_cost']
+    expenses, losses = totals['operating_expenses'], totals['cancellation_costs']
+    gross = sales - cost if totals['completed_orders'] else None
+    net = sales - cost - expenses - losses if totals['completed_orders'] or expenses or losses else None
+    return gross, net
+
+
+def statistics_chart(title, rows, mark, encoding):
+    st.vega_lite_chart(pd.DataFrame(rows), {
+        'title': title, 'mark': mark, 'encoding': encoding,
+    }, theme=None)
+
+
+def field(name, kind='nominal', **options):
+    return {'field': name, 'type': kind, **options}
+
+
+def compare_metrics(periods, rows, title, indicators, unit, *, compare):
+    axis = f'Valor ({unit})'
+    points = []
+    for (label, start, end, _), metrics in zip(periods, indicators):
+        for name, value in metrics:
+            if value is not None:
+                rows.append((label, start, end, 'Totales', '', name, unit, value))
+                points.append({_PERIOD: label, 'Indicador': name, axis: value})
+    if points:
+        st.table(pd.DataFrame(points))
+        if compare:
+            statistics_chart(title, points, {'type': 'bar', 'color': '#C2410C'}, {
+                'x': field(axis, 'quantitative'),
+                'y': field('Indicador'),
+                'yOffset': field(_PERIOD, sort=['Seleccionado', 'Anterior']),
+                'tooltip': [field(_PERIOD), field('Indicador'), field(axis, 'quantitative')],
+                'color': field(_PERIOD, scale={'domain': ['Seleccionado', 'Anterior'],
+                                              'range': ['#C2410C', '#182230']}),
+            })
+
+
+def sales_view(periods, rows, *, compare):
+    st.caption('Ventas completadas por fecha de finalización; pagos recibidos por fecha de registro del cobro. '
+               'Un pago puede corresponder a otro período. No se suman.')
+    sale, payment = 'Ventas completadas', 'Pagos recibidos'
+    keys = ((sale, 'completed_sales'), (payment, 'payments_received'))
+    indicators, timelines = [], []
+    for label, _, _, report in periods:
+        daily = [(day, name, totals[key]) for day, totals in report['by_date'].items()
+                 if totals['completed_orders'] or totals['payments_received'] for name, key in keys]
+        timelines.append(daily)
+        indicators.append([(name, report['totals'][key]) for name, key in keys] if daily else [])
+        if not daily:
+            st.caption(f'{label}: no hay ventas ni pagos registrados.')
+    compare_metrics(periods, rows, 'Comparación de ventas completadas y pagos recibidos (COP)',
+                    indicators, 'COP', compare=compare)
+    for (label, start, end, _), timeline in zip(periods, timelines):
+        if not timeline:
+            continue
+        daily = [{'Fecha (Bogotá)': day, 'Indicador': name, 'Valor (COP)': amount}
+                 for day, name, amount in timeline]
+        rows.extend((label, start, end, 'Fecha', day, name, 'COP', amount) for day, name, amount in timeline)
+        heading = 'Ventas completadas y pagos recibidos por fecha (COP)'
+        if label == 'Anterior':
+            heading += ' · Período anterior'
+        statistics_chart(heading, daily, {'type': 'point', 'filled': True, 'size': 85}, {
+            'x': field('Fecha (Bogotá)', 'temporal', scale={'type': 'utc'}, axis={'format': '%d/%m/%Y'}),
+            'y': field('Valor (COP)', 'quantitative'),
+            'shape': field('Indicador'), 'color': field('Indicador', scale={'range': ['#C2410C', '#182230']}),
+            'tooltip': [field('Fecha (Bogotá)'), field('Indicador'), field('Valor (COP)', 'quantitative')],
+        })
+        with st.expander(f'Valores por fecha · {label}'):
+            st.table(pd.DataFrame(daily))
+
+
+def profitability_view(periods, rows, *, compare):
+    st.caption('Utilidad bruta = ventas completadas − costos directos históricos. Utilidad neta estimada = '
+               'bruta − gastos registrados − costos incurridos por cancelación. No es flujo de caja.')
+    indicators = []
+    for label, _, _, report in periods:
+        gross, net = profit(report)
+        totals = report['totals']
+        incomplete = report['completeness']['incomplete_order_items']
+        if incomplete:
+            st.warning(f'{label}: hay {incomplete} pedidos completados con líneas históricas incompletas. '
+                       'No se muestran los costos directos ni la utilidad.')
+        if totals['completed_orders'] or totals['operating_expenses'] or totals['cancellation_costs']:
+            indicators.append([('Costos directos', totals['product_cost'] if not incomplete else None),
+                               ('Gastos registrados', totals['operating_expenses']),
+                               ('Costos incurridos por cancelación', totals['cancellation_costs']),
+                               ('Utilidad bruta', gross), ('Utilidad neta estimada', net)])
+        else:
+            st.caption(f'{label}: no hay ventas, gastos ni costos de cancelación registrados.')
+            indicators.append([])
+    compare_metrics(periods, rows, 'Comparación de rentabilidad (COP)', indicators, 'COP', compare=compare)
+
+
+def product_labels(names, reports):
+    """Keep unique catalog names and reserve all literal labels before adding ID suffixes."""
+    names = {**{key: f'Producto {key}' for report in reports for key in report['by_product']}, **names}
+    counts = Counter(names.values())
+    reserved = set(counts)
+    labels = {}
+    for key, name in sorted(names.items()):
+        label = name
+        if counts[name] > 1:
+            label = f'{name} (#{key})'
+            variant = 2
+            while label in reserved:
+                label = f'{name} (#{key}; {variant})'
+                variant += 1
+            reserved.add(label)
+        labels[key] = label
+    return labels
+
+
+def ranked_products(report):
+    return sorted(report['by_product'].items(), key=lambda item: (-item[1]['quantity'], item[0]))[:10]
+
+
+def products_view(periods, rows, names):
+    labels = product_labels(names, (report for _, _, _, report in periods))
+    st.caption('Unidades de pedidos completados por fecha de finalización. Cero significa que no hay unidades '
+               'registradas en esa franja; no mide demanda insatisfecha. Los mapas comparten la misma escala.')
+    peak = max((n for _, _, _, report in periods for n in report['sold_by_weekday_hour'].values()), default=1)
+    for label, start, end, report in periods:
+        st.markdown(f'**Período {label.lower()}**')
+        if report['completeness']['incomplete_order_items']:
+            st.warning('Hay líneas históricas incompletas; el ranking y la demanda incluyen solo unidades registradas.')
+        ranked = ranked_products(report)
+        if not ranked:
+            st.caption('No hay unidades vendidas registradas para este período.')
+            continue
+        ranking = []
+        for key, item in ranked:
+            quantity = item['quantity']
+            ranking.append({'Producto': labels[key], 'Unidades': quantity})
+            rows.append((label, start, end, 'Ranking', key, 'Unidades vendidas', 'unidades', quantity))
+        suffix = ' · Período anterior' if label == 'Anterior' else ''
+        statistics_chart('Productos más vendidos (unidades)' + suffix, ranking, {'type': 'bar', 'color': '#C2410C'}, {
+            'x': field('Unidades', 'quantitative'), 'y': field('Producto', sort=[r['Producto'] for r in ranking]),
+            'tooltip': [field('Producto'), field('Unidades', 'quantitative')],
+        })
+        st.table(pd.DataFrame(ranking))
+        heat = []
+        for weekday, day in enumerate(_DAYS):
+            for hour in range(24):
+                slot = f'{hour:02d}:00'
+                quantity = report['sold_by_weekday_hour'].get((weekday, hour), 0)
+                heat.append({'Día': day, 'Hora (Bogotá)': slot, 'Unidades': quantity})
+                rows.append((label, start, end, 'Demanda', f'{day} {slot}', 'Unidades vendidas', 'unidades', quantity))
+        statistics_chart('Demanda por día y hora de Bogotá (unidades vendidas)' + suffix, heat,
+                         'rect', {
+                             'x': field('Día', sort=list(_DAYS)), 'y': field('Hora (Bogotá)'),
+                             'color': field('Unidades', 'quantitative', scale={'scheme': 'oranges', 'domain': [0, peak]}),
+                             'tooltip': [field('Día'), field('Hora (Bogotá)'), field('Unidades', 'quantitative')],
+                         })
+        with st.expander(f'Valores del mapa de demanda · {label}'):
+            table = pd.DataFrame(heat).pivot(index='Hora (Bogotá)', columns='Día', values='Unidades')
+            st.table(table[list(_DAYS)])
+
+
+def cancellations_view(periods, rows, *, compare):
+    st.caption('Por fecha de cancelación. El valor del pedido, el costo incurrido y el reembolso se muestran '
+               'por separado: no son ventas completadas ni pagos recibidos.')
+    counts, amounts = [], []
+    for label, _, _, report in periods:
+        if not report['cancellation_count']:
+            st.caption(f'{label}: no hay cancelaciones registradas.')
+            counts.append([])
+            amounts.append([])
+            continue
+        totals = report['totals']
+        counts.append([('Pedidos cancelados', report['cancellation_count'])])
+        amounts.append([('Valor de pedidos cancelados', report['cancelled_value']),
+                        ('Costos incurridos', totals['cancellation_costs']),
+                        ('Reembolsos registrados', totals['refunds'])])
+    compare_metrics(periods, rows, 'Comparación de pedidos cancelados (pedidos)', counts, 'pedidos', compare=compare)
+    compare_metrics(periods, rows, 'Comparación de importes por cancelación (COP)', amounts, 'COP', compare=compare)
+
+
+def statistics(service, start, end, report, names):
+    category = st.radio('Vista de estadísticas', _CATEGORIES, horizontal=True, key=_CATEGORY_KEY)
+    compare = st.checkbox('Comparar con el período anterior de igual duración', value=True, key=_COMPARE_KEY)
+    periods = [('Seleccionado', start, end, report)]
+    duration = (end - start).days + 1
+    if compare and start.toordinal() > duration:
+        previous_end = start - timedelta(days=1)
+        previous_start = start - timedelta(days=duration)
+        periods.append(('Anterior', previous_start, previous_end, service.report(previous_start, previous_end)))
+    elif compare:
+        st.info('El período anterior queda fuera del calendario disponible.')
+        compare = False
+    st.subheader(category)
+    for label, first, last, period_report in periods:
+        st.caption(f'{label}: {first:%d/%m/%Y} al {last:%d/%m/%Y}')
+        if period_report['completeness']['completion_date_fallbacks']:
+            st.caption(f'{label}: {COMPLETION_FALLBACK_CAPTION}')
+    rows = []
+    if category == 'Productos':
+        products_view(periods, rows, names)
+    else:
+        render = {'Ventas': sales_view, 'Rentabilidad': profitability_view, 'Cancelaciones': cancellations_view}
+        render[category](periods, rows, compare=compare)
+    if rows:
+        st.download_button('Descargar CSV de esta vista sin datos personales',
+                           service.statistics_csv(category, rows),
+                           file_name='pollosmart-estadisticas.csv', mime='text/csv', on_click='ignore')
+    else:
+        st.info('No hay registros para esta vista en los períodos consultados.')
+
+
 def reports(path, *, finance):
+    st.caption('Datos reales de la base de datos SQLite · Hora de Bogotá.')
     today = datetime.now(BOGOTA).date()
     start, end = dates(today)
     if start > end:
+        if finance:
+            preserve_widgets(_CATEGORY_KEY, _COMPARE_KEY)
         st.warning('La fecha inicial debe ser anterior o igual a la final.')
         return
     service = Analytics(path)
     report = service.report(start, end)
+    names = {r['id']: r['name'] for r in Catalog(path).list_products()}
+    if finance:
+        statistics(service, start, end, report, names)
+        with st.expander('Resumen, informes y registro de gastos'):
+            legacy_report(service, today, start, end, report, names, finance=finance)
+    else:
+        legacy_report(service, today, start, end, report, names, finance=finance)
+
+
+def legacy_report(service, today, start, end, report, names, *, finance):
     totals = report['totals']
     states = {key: report['by_state'].get(key, 0) for key in STATES if key != 'BORRADOR'}
     sales = totals['completed_sales']
@@ -127,15 +362,15 @@ def reports(path, *, finance):
     expenses = totals['operating_expenses']
     losses = totals['cancellation_costs']
     incomplete = report['completeness']['incomplete_order_items']
-    gross = sales - cost if completed and not incomplete else None
-    net = sales - cost - expenses - losses if not incomplete and (completed or expenses or losses) else None
+    gross, net = profit(report)
     margin = f'{net / sales:.1%}' if net is not None and sales else '—'
     st.caption(f'{start:%d/%m/%Y} al {end:%d/%m/%Y} · Bogotá · COP')
     if report['completeness']['completion_date_fallbacks']:
         st.caption(COMPLETION_FALLBACK_CAPTION)
     if not (sum(states.values()) or report['by_date']):
         st.info('Todavía no hay datos para este período.')
-    metric_row([('Pedidos creados hoy', sum(v for k, v in service.report(today, today)['by_state'].items() if k != 'BORRADOR')),
+    today_states = (report if start == end == today else service.report(today, today))['by_state']
+    metric_row([('Pedidos creados hoy', sum(v for k, v in today_states.items() if k != 'BORRADOR')),
                 ('Ventas completadas', cop(sales)), ('Costos directos', cop(cost) if not incomplete else 'Incompletos'),
                 ('Gastos registrados', cop(expenses))])
     metric_row([('Utilidad bruta', cop(gross)), ('Utilidad neta estimada', cop(net)),
@@ -148,9 +383,8 @@ def reports(path, *, finance):
         st.warning(f'Hay {incomplete} pedidos completados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.')
     st.caption('Las utilidades dependen de los costos y gastos registrados. Un valor cero no demuestra que no existan gastos.')
     daily = [(day, m['completed_sales']) for day, m in report['by_date'].items() if m['completed_orders']]
-    names = {r['id']: r['name'] for r in Catalog(path).list_products()}
-    products = [(names.get(key, f'Producto {key}'), m['quantity'])
-                for key, m in sorted(report['by_product'].items(), key=lambda entry: (-entry[1]['quantity'], entry[0]))]
+    labels = product_labels(names, (report,))
+    products = [(labels[key], item['quantity']) for key, item in ranked_products(report)]
     report_charts(daily, states, products)
     if finance:
         st.subheader('Cancelaciones y reembolsos')
@@ -185,4 +419,4 @@ def reports(path, *, finance):
             for line in report['completeness']['guidance']:
                 st.caption(line)
             st.caption('Utilidad bruta = ventas − costo directo. Neta estimada = bruta − gastos − costos de cancelación. Margen = neta ÷ ventas.')
-        expense_form(path, today)
+        expense_form(service.path, today)

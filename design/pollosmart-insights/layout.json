@@ -1,0 +1,17 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "01-ruta-de-gestion.html": {
+      "x": 70,
+      "y": 162
+    },
+    "02-cuaderno-de-operacion.html": {
+      "x": 1503,
+      "y": 0
+    },
+    "03-mesa-de-contraste.html": {
+      "x": 3040,
+      "y": 480
+    }
+  }
+}

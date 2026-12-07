@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "chosen": "01-ruta-de-gestion.html",
+  "chosen": "03-mesa-de-contraste.html",
   "handoffs": {
     "01-ruta-de-gestion.html": {
       "status": "in_progress",
@@ -10,6 +10,15 @@
       "implementedAt": null,
       "feature": "odd/tasks/dashboard-ux-ui.md",
       "note": "Implementando la dirección elegida en Productos, Estadísticas e Historial."
+    },
+    "03-mesa-de-contraste.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-07T06:31:11.288Z",
+      "startedAt": "2026-12-07T06:31:17.312Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/dashboard-ux-ui.md",
+      "note": "Cambio solicitado: adaptando Productos, Estadísticas e Historial a Mesa de contraste."
     }
   }
 }

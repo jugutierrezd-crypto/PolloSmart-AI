@@ -1,6 +1,6 @@
 # Dashboard baseline audit
 
-Baseline: `97359d5`, Python/Streamlit local, SQLite test fixtures only. The original `python -m pytest -q` ran successfully (45 tests and 9 subtests; 11.67 s reported by pytest).
+Pre-redesign revision: `97359d5`. The audit, screenshot and original benchmark were recorded in `d335c33`. All measurements use synthetic data only.
 
 | Surface | Observed issue | Design response |
 |---|---|---|
@@ -12,15 +12,33 @@ Baseline: `97359d5`, Python/Streamlit local, SQLite test fixtures only. The orig
 | `dashboard/order_queries.py` | Board repeats offset queries and confirmation subqueries per column. | Benchmark on synthetic data; page history and avoid fetching private details for board cards. |
 | `app/database/sqlite.py` | Full authenticated reruns initialize and take a write lock even for an already initialized database. | Measure the ready-schema path separately; preserve existing migration checks. |
 
-## Measured baseline
+## Baseline provenance
 
-`PYTHONPATH=. python docs/dashboard/benchmark.py` uses Python 3.12.3 and SQLite 3.45.1, a temporary database with 5,000 waiting and 5,000 completed orders, and 25 timed iterations after one warmup. These are local server-side measurements, not browser timings.
+- **Original pre-redesign run:** recorded in the audit at `d335c33`; local Python 3.12.3 and SQLite 3.45.1. `python -m pytest -q` reported 45 tests and 9 subtests in 11.67 s.
+- **Later Block 1 revalidation:** recorded separately in `odd/tasks/dashboard-ux-ui.md` (L2) under T1; pytest reported 45 tests and 9 subtests in 10.95 s. L2 records the 10,000-order timings but does not independently record the checkout, host/load, runtime versions or run timestamp.
 
-| Operation | Median | p95 |
+| Legacy workload | Original median / p95 | Revalidation median / p95 |
 |---|---:|---:|
-| Active first page | 11.32 ms | 14.03 ms |
-| Active search without a match | 3.36 ms | 4.55 ms |
-| Analytics report for today | 136.16 ms | 217.02 ms |
+| Active first page | 11.32 / 14.03 ms | 18.37 / 24.01 ms |
+| Active search without a match | 3.36 / 4.55 ms | 5.84 / 9.75 ms |
+| Analytics report for today | 136.16 / 217.02 ms | 212.04 / 229.26 ms |
+
+The records are separate observations, not a controlled before/after comparison. They do not establish a speed change. Test-suite wall time is not query latency.
+
+## Follow-up benchmark
+
+`PYTHONPATH=. python docs/dashboard/benchmark.py` preserves the three legacy workloads and adds a separate **Active board refresh (three columns, first page)** measurement. Both use the same isolated temporary SQLite database with exactly 5,000 waiting and 5,000 completed synthetic orders, and 25 timed iterations after one warmup. The board measurement times three first-page queries together (`active_board=True`, 12 cards per column); the preparing and sent columns are empty in this fixture. This measures only the query path, not a Streamlit rerun or browser render. Use the original benchmark from `d335c33` when measuring a checkout without board mode.
+
+The Block 1 follow-up run used Python 3.12.3 and SQLite 3.45.1:
+
+| Workload | Median / p95 |
+|---|---:|
+| Legacy active first page | 17.56 / 20.58 ms |
+| Legacy active search without a match | 5.15 / 7.45 ms |
+| Analytics report for today | 190.65 / 276.75 ms |
+| Active board refresh | 16.88 / 21.09 ms |
+
+The board result covers a different workload and is not a speed comparison with the legacy first page.
 
 [Previous home screen at 1,366 px](before-home.png), captured in Firefox with an empty synthetic database after login.
 

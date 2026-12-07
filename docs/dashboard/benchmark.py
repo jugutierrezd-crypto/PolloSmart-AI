@@ -1,6 +1,7 @@
-"""Compare dashboard query latency on an isolated synthetic SQLite database.
+"""Measure dashboard query latency on an isolated synthetic SQLite database.
 
-Run from the checkout being measured: PYTHONPATH=. python /path/to/benchmark.py
+Run from the checkout being measured: PYTHONPATH=. python docs/dashboard/benchmark.py
+Use the original benchmark at d335c33 for a checkout without active-board mode.
 """
 import sqlite3
 import statistics
@@ -49,6 +50,20 @@ def measure(label, run, validate):
     print(f'{label}: median={statistics.median(durations):.2f} ms p95={sorted(durations)[23]:.2f} ms')
 
 
+def active_board_refresh(path, today, statuses):
+    # The deployed board queries one column at a time, with 12 cards per page.
+    return tuple(order_page(path, today, today, statuses=(status,), size=12, active_board=True)
+                 for status in statuses)
+
+
+def validate_active_board_refresh(result):
+    if len(result) != 3 or result[1:] != (([], False), ([], False)):
+        return False
+    rows, more = result[0]
+    # The seed gives every waiting order the same timestamp and an odd ID.
+    return more is True and [row['id'] for row in rows] == list(range(1, 24, 2))
+
+
 def main():
     with TemporaryDirectory(prefix='pollosmart-synthetic-') as directory:
         path = Path(directory) / 'benchmark.sqlite3'
@@ -62,6 +77,8 @@ def main():
                 lambda result: result == ([], False))
         measure('Today report', lambda: Analytics(path).report(today, today),
                 lambda report: report['totals']['completed_orders'] == 5_000)
+        measure('Active board refresh (three columns, first page)',
+                lambda: active_board_refresh(path, today, active), validate_active_board_refresh)
 
 
 if __name__ == '__main__':

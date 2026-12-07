@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.database.sqlite import initialize
+from app.services.catalog import Catalog
 from app.services.customer_orders import CustomerOrders
 from app.services.restaurant import Restaurant
 from app.telegram_bot.conversations import CustomerConversation
@@ -121,6 +122,57 @@ def test_confirmation_duplicate_and_restart(bot):
     assert (order['customer_name'], order['customer_phone'], order['address']) == ('Ana', '+573011234567', 'Calle 7 # 88')
     assert [entry['new_status'] for entry in service.history(1)] == ['BORRADOR', 'EN_ESPERA']
     assert [order['id'] for order in service.current_orders()] == [1]
+
+
+def test_disabling_product_after_preview_refuses_checkout_without_writes(bot):
+    service, chatbot = bot
+    state = {}
+    button = preview(chatbot, state).buttons[0][1]
+    customer = CustomerTools(chatbot.orders, 123)
+    draft = customer.cart()
+    product_id = draft['items'][0]['product_id']
+    Catalog(service.path).update_product(product_id, available=False)
+    before = service.get_order(draft['id']), service.history(draft['id'])
+    # Compare the whole synthetic store, including the notification outbox.
+    database_before = service.path.read_bytes()
+
+    reply = send(chatbot, state, callback=button)
+
+    assert reply.text == 'Hay un producto no disponible. Quitalo del carrito y revisá el resumen.'
+    assert not reply.buttons
+    assert customer.cart() == draft
+    assert customer.orders() == service.current_orders() == []
+    assert (service.get_order(draft['id']), service.history(draft['id'])) == before
+    assert service.path.read_bytes() == database_before
+
+
+def test_reenabled_product_is_selectable_without_rewriting_historical_order(bot):
+    service, chatbot = bot
+    state = {}
+    button = preview(chatbot, state).buttons[0][1]
+    assert send(chatbot, state, callback=button).text == 'Confirmación registrada para el pedido #1. Estado actual: EN_ESPERA.'
+    for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+        service.update_status(1, status, actor='administrador')
+    saved = service.get_order(1), service.history(1)
+    product_id = saved[0]['items'][0]['product_id']
+    catalog = Catalog(service.path)
+    catalog.update_product(product_id, available=False)
+    add = f'add:{product_id}:1'
+    assert add not in dict(send(chatbot, state, '/menu').buttons).values()
+    assert send(chatbot, state, callback=add).text == 'Ese producto ya no está disponible.'
+    assert (service.get_order(1), service.history(1)) == saved
+    customer = CustomerTools(chatbot.orders, 123)
+    assert customer.cart() is None
+
+    catalog.update_product(product_id, available=True)
+
+    menu = send(chatbot, state, '/menu')
+    assert ('Agregar Pollo entero', add) in menu.buttons
+    assert 'Total: 44.000 COP' in send(chatbot, state, callback=add).text
+    cart = customer.cart()
+    assert cart['id'] != 1
+    assert cart['items'] == [dict(name='Pollo entero', product_id=product_id, quantity=1, unit_price=39000)]
+    assert (service.get_order(1), service.history(1)) == saved
 
 
 def test_stale_confirmation_after_edit(bot):

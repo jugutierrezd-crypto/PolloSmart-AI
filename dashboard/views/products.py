@@ -21,8 +21,11 @@ def products(path):
                                    'Activo': 'Sí' if r['available'] else 'No'} for r in records]), hide_index=True)
     if notice := st.session_state.pop('catalog_notice', None):
         st.success(notice)
-    option = st.selectbox('Producto para editar', [None, *records],
-                          format_func=lambda r: 'Crear producto' if r is None else f"{r['name']} · {r['sku']}")
+    # Streamlit resolves selections by their formatted labels, which must be unique.
+    option = st.selectbox(
+        'Producto para editar', [None, *records],
+        format_func=lambda r: 'Crear producto' if r is None else f"#{r['id']} · {r['name']} · {r['sku']}",
+    )
     data = option or {}
     with st.form(f"product-{data.get('id', 'new')}"):
         sku = st.text_input('SKU', data.get('sku', ''), disabled=bool(option), max_chars=80)

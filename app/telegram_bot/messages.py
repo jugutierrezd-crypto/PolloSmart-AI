@@ -13,7 +13,7 @@ HELP = ('ℹ️ Así podés usar el bot:\n'
         '• /menu: ver la carta\n'
         '• /carrito: revisar y finalizar tu pedido\n'
         '• /mispedidos: ver tus pedidos\n'
-        '• /estado 12: consultar un pedido\n'
+        '• /estado 12: consultar un pedido (o escribí «¿cómo va mi pedido?»)\n'
         '• /cancelar 12 motivo: cancelar un pedido\n\n'
         'También podés escribir «2 pollos enteros», «quitar medio pollo» o «cambiar a 3 arepas».')
 PROMPTS = {
@@ -74,6 +74,32 @@ def summary_text(cart, name, phone, address, notes, payment):
               f'Observaciones: {notes or "Sin observaciones"}', f'Pago: {PAYMENT_METHODS[payment]}', '',
               PAYMENT_NOTE, 'Confirmá solo si todo está bien.']
     return '\n'.join(lines)
+
+
+STATUS_DETAILS = {
+    'BORRADOR': 'Todavía no lo confirmaste. Abrí /carrito para finalizarlo.',
+    'EN_ESPERA': 'Recibimos tu pedido. El restaurante lo va a aceptar en breve.',
+    'EN_PROCESO': 'El restaurante aceptó tu pedido y lo está preparando.',
+    'ENVIADO': 'Tu pedido salió y va camino a tu dirección.',
+    'COMPLETADO': 'Tu pedido fue entregado. ¡Gracias por elegirnos!',
+    'CANCELADO': 'Este pedido fue cancelado.',
+}
+PAYMENT_STATUS = {'PENDIENTE': 'pendiente', 'PARCIAL': 'recibido en parte', 'PAGADO': 'recibido',
+                  'REEMBOLSO_PARCIAL': 'reembolsado en parte', 'REEMBOLSADO': 'reembolsado'}
+PAYMENT_NAMES = {'efectivo': 'efectivo', 'transferencia': 'transferencia', 'MIXTO': 'efectivo y transferencia'}
+
+
+def status_detail(order):
+    """Full tracking message: state, what it means and payment, without repeating push notifications."""
+    lines = [f"Pedido #{order['id']} · {status_label(order['status'])} · {cop(order['total'])}",
+             STATUS_DETAILS.get(order['status'], '')]
+    payment = PAYMENT_STATUS.get(order.get('payment_status'))
+    if payment and not (order['status'] == 'CANCELADO' and order.get('payment_status') == 'PENDIENTE'):
+        method = PAYMENT_NAMES.get(order.get('payment_method'))
+        lines.append(f"Pago: {method} · {payment}" if method else f'Pago: {payment}')
+    if order.get('cancellation_pending'):
+        lines.append('Solicitud de cancelación pendiente.')
+    return '\n'.join(line for line in lines if line)
 
 
 def confirmation_text(order, transfer_info=None):

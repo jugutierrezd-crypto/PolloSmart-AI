@@ -60,7 +60,9 @@ def test_confirmation_leaves_order_waiting_and_unpaid(env):
 def test_status_and_listing_after_confirmation(env):
     chat = env.chat()
     order_id = chat.order()
-    assert chat.say(f'/estado {order_id}').text == f'Pedido #{order_id} · ⏳ En espera · 83.000 COP'
+    assert chat.say(f'/estado {order_id}').text == (f'Pedido #{order_id} · ⏳ En espera · 83.000 COP\n'
+                                                   'Recibimos tu pedido. El restaurante lo va a aceptar en breve.\n'
+                                                   'Pago: efectivo · pendiente')
     assert chat.say('/mispedidos').text == f'Pedido #{order_id} · ⏳ En espera · 83.000 COP'
 
 

@@ -7,7 +7,7 @@ from uuid import uuid4
 from app.agents.customer.provider import load_skills, validate_intent
 from app.services.customer_orders import checkout_details
 from app.telegram_bot.messages import (HELP, PROMPTS, Reply, cart_text, confirmation_text, cop, greeting,
-                                       order_text, summary_text)
+                                       order_text, status_detail, summary_text)
 from app.tools.customer_tools import CustomerTools
 
 FIELDS = ('name', 'phone', 'address', 'notes', 'payment')
@@ -15,6 +15,11 @@ PAGE, EDITABLE = 8, 12  # Products per page; cart lines with edit buttons.
 MENU, CART, HOME = ('🍗 Ver carta', 'menu:0'), ('🛒 Mi carrito', 'cart:0'), ('🏠 Inicio', 'home:0')
 STOP = ('❌ Cancelar compra', 'stop:0')
 STOP_WORDS = ('cancelar', 'cancelar compra', 'salir', 'volver', 'inicio')
+ACTIVE = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')
+# «¿Cómo va mi pedido?», «dónde está el pedido 12», «seguimiento»: punctuation and accents already removed.
+TRACK = re.compile(r'(?:(?:(?:como va|como anda|donde esta|que pasa con|que paso con|cuando llega|ya viene|'
+                   r'seguimiento de|seguir|rastrear|estado de)\s+)?(?:mi|el)\s+pedido(?:\s+([0-9]{1,19}))?'
+                   r'|estado|seguimiento|cuando llega|ya viene|como va)')
 DEFAULTS = ('Nombre', '1234567', 'Calle 1', '', 'efectivo')
 BUTTONS = {'Ver carta': '/menu', 'Realizar pedido': '/pedido', 'Ver carrito': '/carrito',
            'Consultar mis pedidos': '/mispedidos', 'Cancelar pedido': '/cancelar', 'Ayuda': '/ayuda'}
@@ -177,6 +182,20 @@ class CustomerConversation:
         session.pop('checkout', None)
         return self.cart(tools, cart)
 
+    def track(self, tools):
+        """Latest order in progress (or the latest one); other orders in progress get buttons."""
+        orders = tools.orders()
+        if not orders:
+            return Reply('Todavía no tenés pedidos confirmados. Usá /menu para hacer uno.', (MENU, HOME), (2,))
+        active = [o for o in orders if o['status'] in ACTIVE]
+        reply = order_text_reply(tools.status((active or orders)[0]['id']))
+        if len(active) < 2:
+            return reply
+        others = active[1:]
+        return Reply(reply.text + '\n\nTambién tenés en curso: ' + ', '.join(f"#{o['id']}" for o in others) + '.',
+                     tuple((f"Estado #{o['id']}", f"status:{o['id']}") for o in others) + reply.buttons,
+                     (1,) * len(others) + reply.layout)
+
     def listing(self, tools, before=None):
         orders = tools.orders(before)
         if not orders:
@@ -234,7 +253,8 @@ class CustomerConversation:
                 session.pop('checkout', None)
             else:
                 order = tools.confirm_order(order_id, key)
-            return Reply(confirmation_text(order, self.transfer_info))
+            return Reply(confirmation_text(order, self.transfer_info),
+                         (('📦 Ver estado', f"status:{order['id']}"), HOME), (2,))
         checkout = session.get('checkout', {})
         ready = len(checkout.get('fields', [])) == len(FIELDS)
         if match := re.fullmatch(r'payment:(efectivo|transferencia)', data):
@@ -296,6 +316,8 @@ class CustomerConversation:
         if match := re.fullmatch(r'cancelar(?: pedido)?\s+#?([0-9]{1,19})\s+(.+)', message, re.I):
             return self.command(tools, session, f'/cancelar {match[1]} {match[2]}')
         query = ' '.join(re.findall(r'[a-z0-9]+', query))  # Ignore emojis and punctuation in product text.
+        if match := TRACK.fullmatch(query):
+            return order_text_reply(tools.status(int(match[1]))) if match[1] else self.track(tools)
         mode, quantity, product = 'add', 1, None
         if match := re.fullmatch(r'(?:cambiar|dejar)(?: a)?\s+([0-9]+)\s+(.+)', query):
             mode, quantity, product = 'set', int(match[1]), match[2]
@@ -366,4 +388,5 @@ class CustomerConversation:
 
 
 def order_text_reply(order):
-    return Reply(order_text(order))
+    return Reply(status_detail(order), (('🔄 Actualizar', f"status:{order['id']}"), ('📦 Mis pedidos', 'mine:0'),
+                                        HOME), (1, 2))

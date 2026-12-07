@@ -91,7 +91,7 @@ def _editor(catalog, option):
 
 
 def products(path):
-    st.caption('Ajusta lo que vendes y lo que cuesta prepararlo. La carta del chatbot usa este catálogo.')
+    st.caption('Ajustá lo que vendés y lo que cuesta prepararlo. La carta del chatbot usa este catálogo.')
     st.info('Histórico protegido. Los cambios aplican a pedidos futuros. '
             'Cada línea de un pedido anterior conserva el precio y costo registrados.')
     # Keep a non-widget copy so navigating away does not reset the preference.
@@ -99,7 +99,7 @@ def products(path):
         st.session_state[_MODE_WIDGET] = st.session_state.get(_MODE, _VISUAL)
     mode = st.radio('Vista de productos', [_VISUAL, _COMPACT], horizontal=True,
                     key=_MODE_WIDGET, on_change=_remember_mode,
-                    help='Usa la lista compacta para administración rápida.')
+                    help='Usá la lista compacta para administración rápida.')
     catalog = Catalog(path)
     try:
         with st.spinner('Cargando catálogo…'):
@@ -112,7 +112,7 @@ def products(path):
     if notice := st.session_state.pop('catalog_notice', None):
         st.success(notice)
     if not records:
-        st.info('Aún no hay productos. Usa «Crear producto» para agregar el primero.')
+        st.info('Aún no hay productos. Usá «Crear producto» para agregar el primero.')
 
     by_id = {record['id']: record for record in records}
     if st.session_state.get(_SELECTION) not in by_id:

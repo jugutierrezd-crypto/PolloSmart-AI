@@ -317,7 +317,7 @@ def orders(path, page, export=None, *, expiry):
         st.caption('Desde la confirmación más antigua. Los completados y cancelados están en Historial.')
     elif page == 'Historial':
         st.caption('Por defecto se muestran los completados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
-        st.caption('El listado no muestra datos de contacto. Abre el detalle de un pedido solo cuando lo necesites.')
+        st.caption('El listado no muestra datos de contacto. Abrí el detalle de un pedido solo cuando lo necesites.')
 
     today = datetime.now(BOGOTA).date()
     snapshot = st.session_state.get(PAUSED_LISTING) if paused else None

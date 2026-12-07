@@ -19,7 +19,7 @@ _GUIDANCE = (
     'por fecha de cancelación; los gastos, por su fecha registrada. No equivalen a ventas.',
     'Los costos y cuartos vendidos provienen de las líneas históricas. Sin líneas completas, '
     'estas cifras pueden estar subestimadas. El costo de cancelación registrado no se suma al costo de ventas.',
-    'Registra todos los pagos, gastos, costos de cancelación y reembolsos: un cero no confirma que no ocurrieran.',
+    'Registrá todos los pagos, gastos, costos de cancelación y reembolsos: un cero no confirma que no ocurrieran.',
 )
 
 

@@ -23,7 +23,7 @@ NEXT_ACTIONS = {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar como 
 HISTORY_DEFAULT = ('COMPLETADO', 'CANCELADO')
 HISTORY_STATES = (*HISTORY_DEFAULT, 'BORRADOR', *ACTIVE_STATES)
 PENDING_VIEW = 'Solicitudes pendientes'
-FILTERS = ('start', 'end', 'search', 'states', 'method', 'position', 'layout')
+FILTERS = ('start', 'end', 'search', 'states', 'method', 'position', 'layout', 'explicit-dates')
 
 
 def reset_order_filters(view):
@@ -66,7 +66,11 @@ def readable(value):
     return value.replace('_', ' ').capitalize() if value else 'Sin registrar'
 
 
-def card(row, *, now, active_board=False):
+def _cancellation_amounts(value, incurred_cost, refunded):
+    return f'Valor: {cop(value)} · Costo incurrido: {cop(incurred_cost)} · Reembolso registrado: {cop(refunded)}'
+
+
+def card(row, *, now, active_board=False, history=False):
     status = row['status']
     icon, name, _ = STATES[status]
     order_id = row['id']
@@ -84,6 +88,9 @@ def card(row, *, now, active_board=False):
                 st.caption('Sin hora de confirmación registrada.')
         else:
             st.caption(local_time(row['created_at']).strftime('%d/%m/%Y · %H:%M'))
+        if history and status == 'CANCELADO' and row['cancellation_actor'] is not None:
+            amounts = _cancellation_amounts(row['cancelled_value'], row['incurred_cost'], row['refunded'])
+            st.text(f"Cancelación: {row['cancellation_actor']} · Motivo disponible en el detalle\n{amounts}")
         if row['request_status'] == 'PENDIENTE':
             st.caption('Solicitud de cancelación pendiente')
         action = NEXT_ACTIONS[status] if active_board else 'Ver detalle'
@@ -126,9 +133,9 @@ def _detail(path, page, order_id):
     if request:
         st.text(f"Solicitud {readable(request['status']).lower()}: {request['reason']}")
     if cancellation := order['cancellation']:
-        st.text(f"Cancelación: {cancellation['reason']} · {cancellation['actor']}\n"
-                f"Valor: {cop(cancellation['order_value'])} · Costo incurrido: {cop(cancellation['incurred_cost'])} · "
-                f"Reembolso registrado: {cop(cancellation['refunded'])}")
+        amounts = _cancellation_amounts(cancellation['order_value'], cancellation['incurred_cost'],
+                                        cancellation['refunded'])
+        st.text(f"Cancelación: {cancellation['reason']} · {cancellation['actor']}\n{amounts}")
     if page == 'Historial':
         return
     next_status = NEXT_STATUS.get(status)
@@ -206,6 +213,11 @@ def _reset_page(view):
     st.session_state.pop(f'{view}-position', None)
 
 
+def _select_date_range(view):
+    st.session_state[f'{view}-explicit-dates'] = True
+    _reset_page(view)
+
+
 def orders(path, page, export=None, *, expiry):
     view = st.session_state.get('Pedidos-scope', 'Pedidos') if page == 'Pedidos' else page
     if order_id := st.session_state.get('selected_order'):
@@ -223,10 +235,18 @@ def orders(path, page, export=None, *, expiry):
         st.caption('Por defecto se muestran los completados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
 
     today = datetime.now(BOGOTA).date()
+    earliest = earliest_order_date(path, today)
     on_filter = dict(on_change=_reset_page, args=(view,))
+    on_date = dict(on_change=_select_date_range, args=(view,)) if active_board else on_filter
+    follows_today = active_board and not st.session_state.get(f'{view}-explicit-dates')
+    if follows_today:
+        for suffix, default in (('start', earliest), ('end', today)):
+            key = f'{view}-{suffix}'
+            if st.session_state.get(key, default) != default:
+                st.session_state.pop(key)
     start, end = st.columns(2)
-    start = start.date_input('Fecha inicial', earliest_order_date(path, today), key=f'{view}-start', **on_filter)
-    end = end.date_input('Fecha final', today, key=f'{view}-end', **on_filter)
+    start = start.date_input('Fecha inicial', earliest, key=f'{view}-start', **on_date)
+    end = end.date_input('Fecha final', today, key=f'{view}-end', **on_date)
     search = st.text_input('Buscar por número o nombre del cliente', max_chars=100,
                            key=f'{view}-search', **on_filter)
     if pending:
@@ -257,9 +277,12 @@ def orders(path, page, export=None, *, expiry):
         return
 
     def listing():
+        now = datetime.now(BOGOTA)
+        if follows_today and now.date() != today:
+            # Redraw the date widgets outside this fragment. Detail forms never run here.
+            st.rerun()
         groups = [(status,) for status in statuses] if layout == 'Tablero' else [statuses]
         columns = st.columns(len(groups)) if len(groups) > 1 else [st.container()]
-        now = datetime.now(BOGOTA)
         for group, column in zip(groups, columns):
             with column:
                 if layout == 'Tablero':
@@ -268,7 +291,7 @@ def orders(path, page, export=None, *, expiry):
                                         offset=(number - 1) * 12, size=12, pending_only=pending,
                                         active_board=active_board)
                 for row in rows:
-                    card(row, now=now, active_board=active_board)
+                    card(row, now=now, active_board=active_board, history=page == 'Historial')
                 if not rows:
                     st.caption('No hay pedidos en esta página con los filtros seleccionados.')
                 if more:

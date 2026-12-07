@@ -27,8 +27,15 @@ def normalized(value):
     return ''.join(c for c in unicodedata.normalize('NFD', value.casefold()) if not unicodedata.combining(c))
 
 
+def singular(word):
+    # Spanish plurals: «personales» → «personal», «pollos» → «pollo».
+    if len(word) > 4 and word.endswith('es') and word[-3] in 'lrndz':
+        return word[:-2]
+    return word.removesuffix('s')
+
+
 def words(value):
-    return [word.removesuffix('s') for word in re.findall(r'[a-z0-9]+', normalized(value))
+    return [singular(word) for word in re.findall(r'[a-z0-9]+', normalized(value))
             if word not in ('de', 'del', 'el', 'la')]
 
 
@@ -258,6 +265,7 @@ class CustomerConversation:
             return self.command(tools, session, f'/estado {match[1]}')
         if match := re.fullmatch(r'cancelar(?: pedido)?\s+#?([0-9]{1,19})\s+(.+)', message, re.I):
             return self.command(tools, session, f'/cancelar {match[1]} {match[2]}')
+        query = ' '.join(re.findall(r'[a-z0-9]+', query))  # Ignore emojis and punctuation in product text.
         mode, quantity, product = 'add', 1, None
         if match := re.fullmatch(r'(?:cambiar|dejar)(?: a)?\s+([0-9]{1,2})\s+(.+)', query):
             mode, quantity, product = 'set', int(match[1]), match[2]

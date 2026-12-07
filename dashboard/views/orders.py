@@ -87,6 +87,17 @@ def readable(value):
     return value.replace('_', ' ').capitalize() if value else 'Sin registrar'
 
 
+PAYMENT_RECEIVED = {'PENDIENTE': '⏳ Pago pendiente', 'PARCIAL': '◐ Pago recibido en parte',
+                    'PAGADO': '✅ Pago recibido', 'REEMBOLSO_PARCIAL': '↩️ Reembolso parcial',
+                    'REEMBOLSADO': '↩️ Reembolsado'}
+
+
+def payment_line(order):
+    """Chosen method (customer preference) is not money received; say both in words, not only color."""
+    method = f"💳 Eligió: {order['payment_method'].lower()}" if order.get('payment_method') else '💳 Sin método elegido'
+    return f"{method} · {PAYMENT_RECEIVED.get(order.get('payment_status'), readable(order.get('payment_status')))}"
+
+
 def _cancellation_amounts(value, incurred_cost, refunded):
     return f'Valor: {cop(value)} · Costo incurrido: {cop(incurred_cost)} · Reembolso registrado: {cop(refunded)}'
 
@@ -99,6 +110,8 @@ def card(row, *, now, active_board=False, history=False):
         st.markdown(f'**{icon} #{order_id} · {name}**')
         if row['items']:
             st.text('\n'.join(f"{item['quantity']} × {item['product_name']}" for item in row['items']))
+        if status != 'BORRADOR':
+            st.caption(payment_line(row))
         if active_board:
             if row['confirmed_at']:
                 minutes = max(0, int((now - local_time(row['confirmed_at'])).total_seconds()) // 60)
@@ -143,8 +156,8 @@ def _detail(path, page, order_id):
     name, phone = order_contact(path, order_id)
     st.text(f"Cliente: {name}\nDirección: {order['address']}\nTeléfono: {phone or '—'}\n"
             f"Observaciones: {order['notes'] or '—'}")
-    st.text(f"Total: {cop(order['total'])}\nMétodo: {readable(order['payment_method'])}\n"
-            f"Estado del pago: {readable(order['payment_status'])}")
+    st.text(f"Total: {cop(order['total'])}\n{payment_line(order)}\n"
+            'El método es lo que eligió el cliente; el pago cuenta como recibido solo cuando se registra.')
     if order['items']:
         st.table(pd.DataFrame([{'Producto (ID)': i['product_id'], 'Cantidad': i['quantity'],
                                'Precio unitario': cop(i['unit_price'])} for i in order['items']]))

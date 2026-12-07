@@ -323,6 +323,55 @@ def test_history_refresh_discards_prepared_csv_until_explicitly_prepared_again(r
     assert snapshot(path) == before
 
 
+def test_history_manual_refresh_preserves_second_page_and_rebuilds_export(reporting, monkeypatch):
+    path, _, order = reporting
+    original = [order(f'page-{index}', completed='2026-05-18 11:00:00') for index in range(13)]
+    # A different status on the same date must not leak into the listing or CSV.
+    order('active')
+    app = render(path, "orders(path, 'Historial', history_export(path), expiry=expiry)")
+    downloads = []
+    download_button = reports.st.download_button
+
+    def capture(label, data, **kwargs):
+        downloads.append(data.splitlines())
+        return download_button(label, data, **kwargs)
+
+    def click(label):
+        next(button for button in app.button if button.label == label).click().run()
+        assert not app.exception and not app.error and not app.warning
+
+    def listing():
+        return [button.key for button in app.button if (button.key or '').startswith('open-')]
+
+    monkeypatch.setattr(reports.st, 'download_button', capture)
+    app.text_input(key='Historial-search').set_value('Cliente')
+    app.multiselect(key='Historial-states').set_value(['COMPLETADO']).run()
+    app.number_input(key='Historial-position').set_value(2).run()
+    click('Preparar CSV sin datos personales')
+    header = 'created_date,status,subtotal,delivery_fee,discount,total'
+    row = '2026-05-18,COMPLETADO,12345,0,0,12345'
+    assert listing() == [f'open-{original[0]}']
+    assert downloads == [[header, *([row] * 13)]]
+    assert [button.proto.label for button in app.get('download_button')] == ['Descargar CSV']
+
+    order('external', completed='2026-05-18 12:00:00', quantity=2)
+    before = snapshot(path), path.read_bytes()
+    click('Actualizar listado')
+    assert listing() == [f'open-{original[1]}', f'open-{original[0]}']
+    assert app.number_input(key='Historial-position').value == 2
+    assert app.text_input(key='Historial-search').value == 'Cliente'
+    assert app.multiselect(key='Historial-states').value == ['COMPLETADO']
+    assert values(app.date_input) == [TODAY, TODAY]
+    assert not app.get('download_button') and len(downloads) == 1
+    assert (snapshot(path), path.read_bytes()) == before
+
+    click('Preparar CSV sin datos personales')
+    assert [button.proto.label for button in app.get('download_button')] == ['Descargar CSV']
+    assert len(downloads) == 2 and downloads[-1][0] == header
+    assert sorted(downloads[-1][1:]) == sorted([row] * 13 + ['2026-05-18,COMPLETADO,24690,0,0,24690'])
+    assert (snapshot(path), path.read_bytes()) == before
+
+
 def test_expense_form_persists_one_expense_without_order_side_effects(reporting):
     path, restaurant, order = reporting
     number = order('active')

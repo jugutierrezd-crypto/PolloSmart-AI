@@ -7,7 +7,7 @@ import streamlit as st
 from app.services.restaurant import NEXT_STATUS, Restaurant
 from dashboard.order_queries import (ACTIVE_STATES, BOGOTA, earliest_order_date, order_contact,
                                      order_page, payment_methods)
-from dashboard.ui import preserve_widgets, refresh_region, waiting_threshold
+from dashboard.ui import automatic_refresh_available, preserve_widgets, refresh_region, waiting_threshold
 
 STATES = {
     'EN_ESPERA': ('○', 'En espera', '#AD3B0B'),
@@ -24,6 +24,7 @@ HISTORY_DEFAULT = ('COMPLETADO', 'CANCELADO')
 HISTORY_STATES = (*HISTORY_DEFAULT, 'BORRADOR', *ACTIVE_STATES)
 PENDING_VIEW = 'Solicitudes pendientes'
 FILTERS = ('start', 'end', 'search', 'states', 'method', 'position', 'layout', 'explicit-dates')
+PAUSED_LISTING = 'paused-order-listing'
 
 
 def reset_order_filters(view):
@@ -218,9 +219,23 @@ def _select_date_range(view):
     _reset_page(view)
 
 
+def _discard_paused_listing():
+    st.session_state.pop(PAUSED_LISTING, None)
+
+
+def _listing_card_data(row):
+    # The paused snapshot needs only list-safe fields, not the private order record.
+    return {key: row[key] for key in ('id', 'status', 'created_at', 'confirmed_at', 'request_status', 'items')}
+
+
 def orders(path, page, export=None, *, expiry):
     view = st.session_state.get('Pedidos-scope', 'Pedidos') if page == 'Pedidos' else page
-    if order_id := st.session_state.get('selected_order'):
+    paused = (page == 'Pedidos' and st.session_state.get('auto-refresh') is False
+              and automatic_refresh_available())
+    order_id = st.session_state.get('selected_order')
+    if page == 'Pedidos' and (not paused or order_id):
+        _discard_paused_listing()
+    if order_id:
         _detail(path, view, order_id)
         return
     if notice := st.session_state.pop('order_notice', None):
@@ -235,7 +250,12 @@ def orders(path, page, export=None, *, expiry):
         st.caption('Por defecto se muestran los completados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
 
     today = datetime.now(BOGOTA).date()
-    earliest = earliest_order_date(path, today)
+    snapshot = st.session_state.get(PAUSED_LISTING) if paused else None
+    if snapshot and snapshot['window'] == (path, today):
+        # An older external order must not change the paused date filter on rerun.
+        earliest = snapshot['earliest']
+    else:
+        earliest = earliest_order_date(path, today)
     on_filter = dict(on_change=_reset_page, args=(view,))
     on_date = dict(on_change=_select_date_range, args=(view,)) if active_board else on_filter
     follows_today = active_board and not st.session_state.get(f'{view}-explicit-dates')
@@ -269,6 +289,9 @@ def orders(path, page, export=None, *, expiry):
         from dashboard.views.reports import discard_history_export
 
         st.button('Actualizar listado', on_click=discard_history_export)
+    elif paused:
+        # The callback runs before date widgets read the paused snapshot.
+        st.button('Actualizar listado', on_click=_discard_paused_listing)
     else:
         st.button('Actualizar listado')
     number = st.number_input('Página', min_value=1, step=1, key=f'{view}-position')
@@ -287,14 +310,24 @@ def orders(path, page, export=None, *, expiry):
             # Redraw the date widgets outside this fragment. Detail forms never run here.
             st.rerun()
         groups = [(status,) for status in statuses] if layout == 'Tablero' else [statuses]
+        query = (path, today, start, end, view, statuses, search, method, number, layout)
+        # Explicit query changes still fetch normally; unrelated reruns reuse the visible page.
+        if snapshot and snapshot['query'] == query:
+            pages = snapshot['pages']
+        else:
+            pages = [order_page(path, start, end, statuses=group, search=search, method=method,
+                                offset=(number - 1) * 12, size=12, pending_only=pending,
+                                active_board=active_board) for group in groups]
+            if paused:
+                st.session_state[PAUSED_LISTING] = {
+                    'window': (path, today), 'earliest': earliest, 'query': query,
+                    'pages': [([_listing_card_data(row) for row in rows], more) for rows, more in pages],
+                }
         columns = st.columns(len(groups)) if len(groups) > 1 else [st.container()]
-        for group, column in zip(groups, columns):
+        for group, column, (rows, more) in zip(groups, columns, pages):
             with column:
                 if layout == 'Tablero':
                     st.subheader(f'{STATES[group[0]][0]} {state_label(group[0])}')
-                rows, more = order_page(path, start, end, statuses=group, search=search, method=method,
-                                        offset=(number - 1) * 12, size=12, pending_only=pending,
-                                        active_board=active_board)
                 for row in rows:
                     card(row, now=now, active_board=active_board, history=page == 'Historial')
                 if not rows:

@@ -40,6 +40,14 @@ def words(value):
             if word not in ('de', 'del', 'el', 'la')]
 
 
+def category_groups(products):
+    # «Pollos», «pollos» and « Pollos » typed in the dashboard are one category for customers.
+    groups = {}
+    for product in products:
+        groups.setdefault(' '.join(normalized(product['category']).split()), []).append(product)
+    return list(groups.values())
+
+
 def product_matches(query, products):
     wanted = words(query)
     return [p for p in products if words(p['name']) == wanted] or [
@@ -60,7 +68,7 @@ class CustomerConversation:
                      (2, 2))
 
     def categories(self, tools):
-        names = list(dict.fromkeys(p['category'] for p in tools.products()))
+        names = [group[0]['category'] for group in category_groups(tools.products())]
         if not names:
             return Reply('Por ahora no hay productos disponibles. Probá más tarde.', (HOME,))
         buttons = tuple((name[:40], f'cat:{index}:0') for index, name in enumerate(names))
@@ -69,10 +77,10 @@ class CustomerConversation:
 
     def menu(self, tools, category=0, page=0):
         products = tools.products()
-        names = list(dict.fromkeys(p['category'] for p in products))
-        if not 0 <= category < len(names):
+        groups = category_groups(products)
+        if not 0 <= category < len(groups):
             return self.categories(tools)  # The catalog changed since the button was sent.
-        items = [p for p in products if p['category'] == names[category]]
+        items, name = groups[category], groups[category][0]['category']
         visible = items[page * PAGE:page * PAGE + PAGE]
         if not visible:
             return self.categories(tools)
@@ -83,7 +91,7 @@ class CustomerConversation:
         if (page + 1) * PAGE < len(items):
             pages.append(('Siguiente ➡️', f'cat:{category}:{page + 1}'))
         layout = (1,) * len(buttons) + ((len(pages),) if pages else ()) + (2,)
-        return Reply(f"{self.skill('carta')} · {names[category][:40]}\n" + '\n'.join(
+        return Reply(f"{self.skill('carta')} · {name[:40]}\n" + '\n'.join(
             f"• {p['name'][:80]}: {cop(p['price'])} — {p['description'][:100]}" for p in visible),
             tuple(buttons + pages) + (('↩️ Categorías', 'menu:0'), CART), layout)
 

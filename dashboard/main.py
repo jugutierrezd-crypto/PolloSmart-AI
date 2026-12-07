@@ -26,12 +26,14 @@ def logout():
 
 def authenticated():
     verifier = os.environ.get('POLLOSMART_ADMIN_PASSWORD_HASH', '')
+    session = st.session_state.get('admin_session')
     if not verifier:
+        if session:
+            logout()
         st.error('Configurá POLLOSMART_ADMIN_PASSWORD_HASH antes de iniciar sesión.')
         return False
     fingerprint = hashlib.sha256(verifier.encode()).digest()
     now = monotonic()
-    session = st.session_state.get('admin_session')
     if session and session[0] == fingerprint and now < session[1]:
         return True
     if session:
@@ -47,7 +49,7 @@ def authenticated():
                 st.session_state.admin_session = (fingerprint, now + 3600)
                 st.rerun()
             else:
-                st.session_state.login_available_at = now + 1
+                st.session_state.login_available_at = monotonic() + 1
                 st.error('No se pudo iniciar sesión.')
     return False
 

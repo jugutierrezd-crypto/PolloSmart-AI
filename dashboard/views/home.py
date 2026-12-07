@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from app.services.analytics import Analytics
-from dashboard.order_queries import BOGOTA, active_order_count, attention_orders
+from dashboard.order_queries import BOGOTA, active_order_count, attention_orders, new_order_count
 from dashboard.ui import BRAND, refresh_region, waiting_threshold
 from dashboard.views.orders import attention_reason, cop, request_attention_navigation
 from dashboard.views.reports import COMPLETION_FALLBACK_CAPTION, metric_row
@@ -49,7 +49,12 @@ def home(path, *, expiry):
             st.subheader('Pedidos que requieren atención')
             threshold = waiting_threshold()
             st.caption(f'Solicitudes activas y pedidos en espera de {threshold} minutos o más.')
-            flagged, total = attention_orders(path, datetime.now(BOGOTA), threshold)
+            now = datetime.now(BOGOTA)
+            fresh = new_order_count(path, now, threshold)
+            if fresh:
+                st.warning("1 pedido nuevo espera que lo aceptes en Pedidos." if fresh == 1
+                           else f"{fresh} pedidos nuevos esperan que los aceptes en Pedidos.", icon="🆕")
+            flagged, total = attention_orders(path, now, threshold)
             if not total:
                 st.info('No hay pedidos activos que requieran atención.')
                 return

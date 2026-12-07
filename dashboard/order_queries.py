@@ -42,6 +42,14 @@ def attention_orders(path, now, wait_minutes, *, size=HOME_ATTENTION_LIMIT, offs
     return rows, total
 
 
+def new_order_count(path, now, wait_minutes):
+    """Orders waiting to be accepted that have not reached the threshold; older ones are in attention_orders."""
+    cutoff = (now.astimezone(UTC) - timedelta(minutes=wait_minutes)).strftime('%Y-%m-%d %H:%M:%S')
+    with transaction(path, write=False) as db:
+        return db.execute(f'''SELECT count(*) FROM orders o WHERE o.status = 'EN_ESPERA'
+                              AND ({CONFIRMED_AT} IS NULL OR {CONFIRMED_AT} > ?)''', (cutoff,)).fetchone()[0]
+
+
 def order_contact(path, order_id):
     with transaction(path, write=False) as db:
         return db.execute(f'''SELECT {DISPLAY_NAME}, {DISPLAY_PHONE}

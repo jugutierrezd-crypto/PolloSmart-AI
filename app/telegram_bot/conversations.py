@@ -20,7 +20,8 @@ BUTTONS = {'Ver carta': '/menu', 'Realizar pedido': '/pedido', 'Ver carrito': '/
            'Consultar mis pedidos': '/mispedidos', 'Cancelar pedido': '/cancelar', 'Ayuda': '/ayuda'}
 ALIASES = {'hola': '/start', 'buenas': '/start', 'carta': '/menu', 'menu': '/menu',
            'quiero hacer un pedido': '/pedido', 'carrito': '/carrito', 'mis pedidos': '/mispedidos',
-           'ayuda': '/ayuda', 'cancelar pedido': '/cancelar', 'finalizar': '/finalizar'}
+           'ayuda': '/ayuda', 'cancelar pedido': '/cancelar', 'cancelar': '/cancelar',
+           'inicio': '/inicio', 'volver': '/inicio', 'finalizar': '/finalizar'}
 
 
 def normalized(value):
@@ -200,6 +201,8 @@ class CustomerConversation:
             cart = tools.cart()
             buttons = (('Descartar borrador', f"discard:{cart['id']}"),) if cart else ()
             return Reply(self.skill('cancelaciones'), buttons)
+        if command == '/inicio':
+            return self.home()
         if command == '/ayuda':
             return Reply(HELP, (HOME,))
         if command == '/finalizar':

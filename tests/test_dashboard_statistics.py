@@ -37,6 +37,35 @@ def charts(app):
     return result
 
 
+@pytest.mark.parametrize(('category', 'expected'), [
+    ('Ventas', [('Totales de ventas y pagos', 'Valor (COP)'), ('Ventas y pagos', 'Valor (COP)'),
+                ('Ventas y pagos · Anterior', 'Valor (COP)')]),
+    ('Rentabilidad', [('Rentabilidad', 'Valor (COP)')]),
+    ('Productos', [('Más vendidos', 'Unidades'), ('Demanda por hora', 'Unidades'),
+                   ('Más vendidos · Anterior', 'Unidades'), ('Demanda por hora · Anterior', 'Unidades')]),
+    ('Cancelaciones', [('Pedidos cancelados', 'Valor (pedidos)'),
+                       ('Montos de cancelación', 'Valor (COP)')]),
+])
+def test_statistics_compact_chart_titles_keep_units(statistics, category, expected):
+    (path, restaurant, order), _ = statistics
+    order('selected', completed='2026-05-18 05:00:00')
+    order('prior', completed='2026-05-18 04:59:59')
+    cancelled = order('cancelled')
+    restaurant.cancel_order(cancelled, 'Sintético', 'administrador')
+    with transaction(path) as db:
+        db.execute("UPDATE cancellations SET cancelled_at = '2026-05-18 12:00:00'")
+
+    app = render(path, 'reports(path, finance=True)')
+    app.radio(key='statistics-category').set_value(category).run()
+
+    specs = charts(app)
+    assert list(specs) == [title for title, _ in expected]
+    for title, unit_label in expected:
+        encoding, _ = specs[title]
+        assert unit_label in {encoding[channel]['field'] for channel in ('x', 'y', 'color')
+                              if channel in encoding}
+
+
 def test_sales_comparison_and_csv_follow_filters(statistics):
     (path, restaurant, order), downloads = statistics
     order('custom-prior', completed='2026-05-16 05:00:00', quantity=3)
@@ -52,7 +81,7 @@ def test_sales_comparison_and_csv_follow_filters(statistics):
     assert app.radio(key='statistics-category').options == ['Ventas', 'Rentabilidad', 'Productos', 'Cancelaciones']
     assert 'Datos reales de la base de datos SQLite · Hora de Bogotá.' in values(app.caption)
     assert any('No se suman' in line for line in values(app.caption))
-    encoding, daily = charts(app)['Ventas completadas y pagos recibidos por fecha (COP)']
+    encoding, daily = charts(app)['Ventas y pagos']
     assert encoding['x']['field'] == 'Fecha (Bogotá)'
     assert encoding['y']['field'] == 'Valor (COP)'
     assert encoding['shape']['field'] == 'Indicador'
@@ -60,7 +89,7 @@ def test_sales_comparison_and_csv_follow_filters(statistics):
         {'Fecha (Bogotá)': '2026-05-18', 'Indicador': 'Ventas completadas', 'Valor (COP)': 24690},
         {'Fecha (Bogotá)': '2026-05-18', 'Indicador': 'Pagos recibidos', 'Valor (COP)': 1234},
     ]
-    _, comparison = charts(app)['Comparación de ventas completadas y pagos recibidos (COP)']
+    _, comparison = charts(app)['Totales de ventas y pagos']
     assert [row['Valor (COP)'] for row in comparison] == [24690, 1234, 12345, 0]
     assert [caption.value for caption in app.caption
             if caption.value.startswith(('Período seleccionado:', 'Período anterior:'))] == [
@@ -82,7 +111,7 @@ def test_sales_comparison_and_csv_follow_filters(statistics):
         ('2026-05-17', '2026-05-18'), ('2026-05-15', '2026-05-16'),
     }
     app.checkbox(key='statistics-compare').uncheck().run()
-    assert 'Comparación de ventas completadas y pagos recibidos (COP)' not in charts(app)
+    assert 'Totales de ventas y pagos' not in charts(app)
     assert {row['periodo'] for row in downloads[-1]} == {'Seleccionado'}
     count = len(downloads)
     app.date_input[0].set_value(date(2026, 5, 19)).run()
@@ -105,11 +134,11 @@ def test_products_ranking_and_bogota_heatmap(statistics):
     app = render(path, 'reports(path, finance=True)')
     app.radio(key='statistics-category').set_value('Productos').run()
     app.selectbox[0].set_value('Últimos siete días').run()
-    encoding, ranking = charts(app)['Productos más vendidos (unidades)']
+    encoding, ranking = charts(app)['Más vendidos']
     assert encoding['x']['field'] == 'Unidades'
     assert ranking == [{'Producto': '=Texto reservado', 'Unidades': 3},
                        {'Producto': 'Producto sintético', 'Unidades': 2}]
-    encoding, heat = charts(app)['Demanda por día y hora de Bogotá (unidades vendidas)']
+    encoding, heat = charts(app)['Demanda por hora']
     assert encoding['x']['field'] == 'Día' and encoding['y']['field'] == 'Hora (Bogotá)'
     assert len(heat) == 168
     assert [row for row in heat if row['Unidades']] == [
@@ -121,7 +150,7 @@ def test_products_ranking_and_bogota_heatmap(statistics):
     assert {(row['periodo'], row['grupo'], row['valor']) for row in payload if row['serie'] == 'Ranking'} == {
         ('Seleccionado', str(primary), '2'), ('Seleccionado', str(other), '3'), ('Anterior', str(primary), '5'),
     }
-    previous_encoding, _ = charts(app)['Demanda por día y hora de Bogotá (unidades vendidas) · Período anterior']
+    previous_encoding, _ = charts(app)['Demanda por hora · Anterior']
     assert encoding['color']['scale']['domain'] == previous_encoding['color']['scale']['domain'] == [0, 5]
     assert not any(secret in str(payload) for secret in ('Texto reservado', 'Privado', 'Dirección', 'Cliente', '3000000000'))
     assert snapshot(path) == before
@@ -145,14 +174,14 @@ def test_ranked_labels_survive_literal_id_suffix_collision(statistics):
     before = snapshot(path)
     app = render(path, 'reports(path, finance=True)')
     app.radio(key='statistics-category').set_value('Productos').run()
-    encoding, ranking = charts(app)['Productos más vendidos (unidades)']
+    encoding, ranking = charts(app)['Más vendidos']
     labels = [row['Producto'] for row in ranking]
     assert len(set(labels)) == 3, labels
     assert [row['Unidades'] for row in ranking] == [3, 2, 1]
     assert f'#{first}' in labels[0] and labels[0] != literal_name
     assert labels[1:] == [f'Combo (#{second})', literal_name]
     assert encoding['y']['sort'] == labels
-    _, previous = charts(app)['Productos más vendidos (unidades) · Período anterior']
+    _, previous = charts(app)['Más vendidos · Anterior']
     assert previous == [{'Producto': labels[0], 'Unidades': 1}]
     assert app.table[0].value.to_dict('records') == ranking
     legacy_rankings = [trace['y'] for chart in app.get('plotly_chart')
@@ -177,9 +206,9 @@ def test_product_fallback_bins_straddle_bogota_midnight_and_reject_reversed_rang
     before = snapshot(path)
     app = render(path, 'reports(path, finance=True)')
     app.radio(key='statistics-category').set_value('Productos').run()
-    title = 'Demanda por día y hora de Bogotá (unidades vendidas)'
+    title = 'Demanda por hora'
     _, selected = charts(app)[title]
-    _, prior = charts(app)[title + ' · Período anterior']
+    _, prior = charts(app)[title + ' · Anterior']
     assert [row for row in selected if row['Unidades']] == [{'Día': 'Lunes', 'Hora (Bogotá)': '00:00', 'Unidades': 3}]
     assert [row for row in prior if row['Unidades']] == [{'Día': 'Domingo', 'Hora (Bogotá)': '23:00', 'Unidades': 2}]
     assert {f'{period}: {FALLBACK}' for period in ('Seleccionado', 'Anterior')} <= set(values(app.caption))
@@ -195,7 +224,7 @@ def test_product_fallback_bins_straddle_bogota_midnight_and_reject_reversed_rang
     assert not charts(app) and not app.get('download_button') and len(downloads) == count
     app.date_input[0].set_value(TODAY).run()
     app.radio(key='statistics-category').set_value('Productos').run()
-    assert charts(app)[title][1] == selected and charts(app)[title + ' · Período anterior'][1] == prior
+    assert charts(app)[title][1] == selected and charts(app)[title + ' · Anterior'][1] == prior
     assert snapshot(path) == before
 
 
@@ -211,7 +240,7 @@ def test_reversing_custom_range_preserves_category_and_comparison(statistics):
     app.radio(key='statistics-category').set_value('Productos').run()
     app.checkbox(key='statistics-compare').uncheck().run()
     expected_charts, expected_export = charts(app), downloads[-1]
-    assert 'Productos más vendidos (unidades)' in expected_charts
+    assert 'Más vendidos' in expected_charts
     assert {row['periodo'] for row in expected_export} == {'Seleccionado'}
     count = len(downloads)
 
@@ -246,7 +275,7 @@ def test_empty_incomplete_and_cancellation_views(statistics):
         db.execute("UPDATE cancellations SET cancelled_at = '2026-05-18 12:00:00'")
     before = snapshot(path)
     app.run()
-    _, counts = charts(app)['Comparación de pedidos cancelados (pedidos)']
+    _, counts = charts(app)['Pedidos cancelados']
     assert [row['Valor (pedidos)'] for row in counts] == [1]
     assert {row['indicador']: row['valor'] for row in downloads[-1] if row['periodo'] == 'Seleccionado'} == {
         'Pedidos cancelados': '1', 'Valor de pedidos cancelados': '12345',
@@ -275,7 +304,7 @@ def test_profitability_comparison_uses_historical_costs_and_keeps_cash_separate(
     before = snapshot(path)
     app = render(path, 'reports(path, finance=True)')
     app.radio(key='statistics-category').set_value('Rentabilidad').run()
-    encoding, points = charts(app)['Comparación de rentabilidad (COP)']
+    encoding, points = charts(app)['Rentabilidad']
     assert encoding['x']['field'] == 'Valor (COP)'
     assert {(p['Período'], p['Indicador']): p['Valor (COP)'] for p in points} == {
         ('Seleccionado', 'Costos directos'): 4567,

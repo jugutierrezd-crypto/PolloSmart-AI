@@ -144,7 +144,7 @@ def field(name, kind='nominal', **options):
     return {'field': name, 'type': kind, **options}
 
 
-def compare_metrics(periods, rows, title, indicators, unit, *, compare):
+def compare_metrics(periods, rows, title, indicators, unit, *, compare, chart_title):
     axis = f'Valor ({unit})'
     points = []
     for (label, start, end, _), metrics in zip(periods, indicators):
@@ -161,7 +161,7 @@ def compare_metrics(periods, rows, title, indicators, unit, *, compare):
         numbers.table(pd.DataFrame(points))
         if compare:
             with chart:
-                statistics_chart(title, points, {'type': 'bar', 'color': '#C2410C'}, {
+                statistics_chart(chart_title, points, {'type': 'bar', 'color': '#C2410C'}, {
                     'x': field(axis, 'quantitative'),
                     'y': field('Indicador'),
                     'yOffset': field(_PERIOD, sort=['Seleccionado', 'Anterior']),
@@ -196,7 +196,7 @@ def sales_view(periods, rows, *, compare):
         if not daily:
             st.caption(f'{label}: no hay ventas ni pagos registrados.')
     compare_metrics(periods, rows, 'Comparación de ventas completadas y pagos recibidos (COP)',
-                    indicators, 'COP', compare=compare)
+                    indicators, 'COP', compare=compare, chart_title='Totales de ventas y pagos')
     if not any(timelines):
         return
     for (panel, (label, start, end, _)), timeline in zip(period_panels(periods), timelines, strict=True):
@@ -207,9 +207,9 @@ def sales_view(periods, rows, *, compare):
             daily = [{'Fecha (Bogotá)': day, 'Indicador': name, 'Valor (COP)': amount}
                      for day, name, amount in timeline]
             rows.extend((label, start, end, 'Fecha', day, name, 'COP', amount) for day, name, amount in timeline)
-            heading = 'Ventas completadas y pagos recibidos por fecha (COP)'
+            heading = 'Ventas y pagos'
             if label == 'Anterior':
-                heading += ' · Período anterior'
+                heading += ' · Anterior'
             statistics_chart(heading, daily, {'type': 'point', 'filled': True, 'size': 85}, {
                 'x': field('Fecha (Bogotá)', 'temporal', scale={'type': 'utc'}, axis={'format': '%d/%m/%Y'}),
                 'y': field('Valor (COP)', 'quantitative'),
@@ -239,7 +239,8 @@ def profitability_view(periods, rows, *, compare):
         else:
             st.caption(f'{label}: no hay ventas, gastos ni costos de cancelación registrados.')
             indicators.append([])
-    compare_metrics(periods, rows, 'Comparación de rentabilidad (COP)', indicators, 'COP', compare=compare)
+    compare_metrics(periods, rows, 'Comparación de rentabilidad (COP)', indicators, 'COP',
+                    compare=compare, chart_title='Rentabilidad')
 
 
 def product_labels(names, reports):
@@ -283,8 +284,8 @@ def products_view(periods, rows, names):
                 quantity = item['quantity']
                 ranking.append({'Producto': labels[key], 'Unidades': quantity})
                 rows.append((label, start, end, 'Ranking', key, 'Unidades vendidas', 'unidades', quantity))
-            suffix = ' · Período anterior' if label == 'Anterior' else ''
-            statistics_chart('Productos más vendidos (unidades)' + suffix, ranking, {'type': 'bar', 'color': '#C2410C'}, {
+            suffix = ' · Anterior' if label == 'Anterior' else ''
+            statistics_chart('Más vendidos' + suffix, ranking, {'type': 'bar', 'color': '#C2410C'}, {
                 'x': field('Unidades', 'quantitative'), 'y': field('Producto', sort=[r['Producto'] for r in ranking]),
                 'tooltip': [field('Producto'), field('Unidades', 'quantitative')],
             })
@@ -296,8 +297,7 @@ def products_view(periods, rows, names):
                     quantity = report['sold_by_weekday_hour'].get((weekday, hour), 0)
                     heat.append({'Día': day, 'Hora (Bogotá)': slot, 'Unidades': quantity})
                     rows.append((label, start, end, 'Demanda', f'{day} {slot}', 'Unidades vendidas', 'unidades', quantity))
-            statistics_chart('Demanda por día y hora de Bogotá (unidades vendidas)' + suffix, heat,
-                             'rect', {
+            statistics_chart('Demanda por hora' + suffix, heat, 'rect', {
                                  'x': field('Día', sort=list(_DAYS)), 'y': field('Hora (Bogotá)'),
                                  'color': field('Unidades', 'quantitative', scale={'scheme': 'oranges', 'domain': [0, peak]}),
                                  'tooltip': [field('Día'), field('Hora (Bogotá)'), field('Unidades', 'quantitative')],
@@ -322,8 +322,10 @@ def cancellations_view(periods, rows, *, compare):
         amounts.append([('Valor de pedidos cancelados', report['cancelled_value']),
                         ('Costos incurridos', totals['cancellation_costs']),
                         ('Reembolsos registrados', totals['refunds'])])
-    compare_metrics(periods, rows, 'Comparación de pedidos cancelados (pedidos)', counts, 'pedidos', compare=compare)
-    compare_metrics(periods, rows, 'Comparación de importes por cancelación (COP)', amounts, 'COP', compare=compare)
+    compare_metrics(periods, rows, 'Comparación de pedidos cancelados (pedidos)', counts, 'pedidos',
+                    compare=compare, chart_title='Pedidos cancelados')
+    compare_metrics(periods, rows, 'Comparación de importes por cancelación (COP)', amounts, 'COP',
+                    compare=compare, chart_title='Montos de cancelación')
 
 
 def statistics(service, start, end, report, names):

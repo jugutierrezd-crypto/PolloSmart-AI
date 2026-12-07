@@ -2,11 +2,12 @@
 import argparse
 import os
 import sqlite3
-from tempfile import mkstemp
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import mkstemp
 
 DEFAULT_DB = Path(__file__).resolve().parents[2] / 'data' / 'pollosmart.sqlite3'
+SCHEMA_VERSION = 3
 MENU = (
     ('whole', 'Pollo entero', 'Una pieza entera', 'Pollos', 39000, 23000, 4),
     ('half', 'Medio pollo', 'Media pieza', 'Pollos', 22000, 12000, 2),
@@ -61,17 +62,23 @@ def backup_before_migration(path):
 
 
 def initialize(path):
+    """Initialize the configured DB, serializing validation and migration with SQLite writers.
+
+    The writer transaction's commit is the validity boundary. Callers must not
+    replace a database file in use; the lock cannot govern a different inode or
+    prevent changes after it is released.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    schema = Path(__file__).with_name('schema.sql').read_text(encoding='utf-8')
-    statements = [stmt.strip() for stmt in schema.split(';') if stmt.strip()]
-    migration = Path(__file__).with_name('migration_admin.sql').read_text(encoding='utf-8')
     # SQLite's documented table-replacement procedure needs FK enforcement off
     # on this connection only; validate every reference before committing.
     with transaction(path, foreign_keys=False) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
-        if version == 3:
+        if version == SCHEMA_VERSION:
             return
+        schema = Path(__file__).with_name('schema.sql').read_text(encoding='utf-8')
+        statements = [stmt.strip() for stmt in schema.split(';') if stmt.strip()]
+        migration = Path(__file__).with_name('migration_admin.sql').read_text(encoding='utf-8')
         if version in (1, 2):
             backup_before_migration(path)
             if version == 1:
@@ -91,7 +98,7 @@ def initialize(path):
                 db.execute(statement)
         if db.execute('PRAGMA foreign_key_check').fetchone():
             raise ValueError('Database upgrade failed foreign key validation')
-        db.execute('PRAGMA user_version = 3')
+        db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
 
 
 def migrate_v1(db, statements):

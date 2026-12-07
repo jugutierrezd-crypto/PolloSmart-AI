@@ -273,6 +273,58 @@ def test_repeated_initialize_preserves_ready_rows_and_version(tmp_path):
     assert list(tmp_path.iterdir()) == [db]
 
 
+@pytest.fixture
+def short_busy_timeout(monkeypatch):
+    connect = sqlite3.connect
+
+    def bounded(*args, **kwargs):
+        kwargs.setdefault('timeout', 0.05)
+        return connect(*args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, 'connect', bounded)
+
+
+def test_ready_initialize_serializes_with_writer(tmp_path, short_busy_timeout):
+    # Spaces and URI metacharacters must still identify the same file.
+    db = tmp_path / 'ready #?.sqlite3'
+    ready_database(db)
+    before = snapshot(db), db.read_bytes()
+    with closing(sqlite3.connect(db)) as writer:
+        writer.execute('BEGIN IMMEDIATE')
+        writer.execute("UPDATE products SET price = 42000 WHERE sku = 'whole'")
+        with pytest.raises(sqlite3.OperationalError, match='^database is locked$') as busy:
+            initialize(db)
+        assert busy.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
+        assert writer.in_transaction
+        assert writer.execute("SELECT price FROM products WHERE sku = 'whole'").fetchone() == (42000,)
+        writer.rollback()
+    assert initialize(db) is None
+    assert (snapshot(db), db.read_bytes()) == before
+    assert list(tmp_path.iterdir()) == [db]
+
+
+@pytest.mark.parametrize('ddl', [
+    'DROP TABLE telegram_outbox',
+    'ALTER TABLE cancellation_requests DROP COLUMN rejected_by',
+    'DROP INDEX payments_by_order',
+    'DROP INDEX telegram_outbox_pending; CREATE INDEX telegram_outbox_pending ON telegram_outbox(id)',
+])
+def test_incomplete_current_schema_still_takes_locked_path(tmp_path, short_busy_timeout, ddl):
+    db = tmp_path / 'incomplete.sqlite3'
+    ready_database(db)
+    with closing(sqlite3.connect(db)) as conn:
+        conn.executescript(ddl)
+    before = snapshot(db), db.read_bytes()
+    with closing(sqlite3.connect(db)) as writer:
+        writer.execute('BEGIN IMMEDIATE')
+        with pytest.raises(sqlite3.OperationalError, match='^database is locked$') as busy:
+            initialize(db)
+        assert busy.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
+        assert writer.in_transaction
+    assert (snapshot(db), db.read_bytes()) == before
+    assert list(tmp_path.iterdir()) == [db]
+
+
 def test_second_authenticated_rerun_does_not_reseed_or_mutate_ready_db(app_factory, board):
     db, _ = board
     before = snapshot(db), db.read_bytes()

@@ -95,6 +95,27 @@ The original unit 1 reading (14.35 / 16.84 ms) is a separate observation. The pa
 
 **Verification:** focused checks passed 7 tests; full suite passed 123 tests and 50 subtests. S6: paired synthetic measurement and no added cache; no speed claim. S7: existing stack, workflows and schema preserved on the feature branch; the attention navigation test verifies unchanged database bytes. S9: Asistente IA was not changed.
 
+## T5 unit 3 — serialized SQLite initialization
+
+The experimental read-only readiness probe was removed. A path identity check could miss a transient replacement during the read-only open; a final generation check could miss a subsequent WAL commit; and the first reader of a clean closed WAL database could leave sidecars behind. There is no lock-free success path. The locked v3 branch reads only the version and now skips loading migration scripts; it does not read application rows or credentials. The existing migration logic, backups, validation and errors are retained. An incomplete database already marked v3 is not repaired.
+
+**Validity boundary:** `BEGIN IMMEDIATE` excludes other SQLite writers on the opened database from the version check through transaction commit. Successful initialization means the database had the supported version at that boundary. It does not guarantee the version after lock release (including the interval before Python returns), and it cannot coordinate raw file replacement of a database in use. A caller needing either stronger guarantee must coordinate externally with writers and path replacements. The corrected path does not leave WAL or SHM files behind in the tested clean, closed WAL case; active WAL users may retain them normally.
+
+**Paired synthetic run:** 2026-12-07 UTC, `feat/dashboard-ux-ui` at `95adeab` plus the unit 3 changes, Python 3.12.3 and SQLite 3.45.1. `PYTHONPATH=. .venv/bin/python docs/dashboard/benchmark.py` ran before removal of the unsafe probe and after correction. Each workload ran one warmup and 25 timed iterations. The ready database has 10,000 synthetic orders. Contested samples include opening the lock holder and taking `BEGIN IMMEDIATE`; the challenged writer uses a 50 ms busy timeout. The separate v2 fixture contains one synthetic product and no orders; migration includes backup, but not fixture creation or validation. Machine load was uncontrolled and higher in the corrected run.
+
+| Workload | Before correction median / p95 (ms) | Corrected median / p95 (ms) |
+|---|---:|---:|
+| Ready v3, uncontended | 0.25 / 0.30, success | 0.15 / 0.82, success |
+| Ready v3, competing writer | 0.31 / 0.35, success via unsafe probe | 60.36 / 65.60, `SQLITE_BUSY` |
+| Old v2, competing writer | 58.09 / 65.90, `SQLITE_BUSY` | 56.89 / 64.02, `SQLITE_BUSY` |
+| Old v2, uncontended migration with backup | 27.03 / 31.82, success | 43.31 / 53.86, success |
+
+The corrected ready path is still sub-millisecond in the uncontended sample, but there is no claimed speedup. The contested timeout is an intentional correctness trade-off. This does not measure a migration, query, or UI improvement.
+
+**Verification:** The three reconstructed verifier schedules in `tests/test_ready_schema_verifier.py` all failed with the experimental probe and passed with it removed. The v4 file was rejected, the competing WAL commit was blocked immediately before lock release, and clean closed WAL left no sidecars. Concurrent initializers on v1 and v2 each produced exactly one backup without losing data. Focused suite: 39 tests and 9 subtests; full suite: 135 tests and 52 subtests.
+
+**Verdicts:** S6 met for measurement and privacy; the writer-lock optimization was withdrawn, not certified. S7 preserved: existing stack, schema, migration behavior and feature branch. S9 preserved: Asistente IA untouched. **Risk:** Ready initialization can wait or fail behind a writer; external file replacement or mutation after lock release is not covered by SQLite's transaction guarantee.
+
 ## Guidance and verification
 
 Apply NN/g visibility, recognition rather than recall, error prevention and progressive disclosure; Hostinger's emphasis on coherent, responsive pages; and WCAG 2.2 contrast, reflow, visible keyboard focus and target size. Prefer Streamlit-native controls, forms, and fragments over custom widgets. Browser Core Web Vitals (LCP, INP, CLS) are distinct from server-side Python and SQLite timings; the latter cannot establish a Web Vitals claim.

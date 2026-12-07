@@ -1,9 +1,13 @@
 import sqlite3
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
+from unittest.mock import patch
 
+from app.database import sqlite as database
 from app.database.sqlite import initialize
 from app.services.restaurant import Restaurant
 
@@ -63,6 +67,49 @@ class RestaurantTests(unittest.TestCase):
         self.assertEqual(service.available_products(), [])
         with sqlite3.connect(legacy) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (3,))
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
+    def test_old_schema_requires_writer_then_concurrent_initializers_migrate_once(self):
+        schemas = {1: Path(__file__).with_name('schema_v1.sql'),
+                   2: Path(database.__file__).with_name('schema.sql')}
+        for version, schema in schemas.items():
+            with self.subTest(version=version):
+                self.check_concurrent_initializers(version, schema)
+
+    def check_concurrent_initializers(self, version, schema):
+        legacy = self.path.with_name(f'legacy-v{version}.sqlite3')
+        connect = sqlite3.connect
+        backup_pattern = f'{legacy.name}.*.bak'
+        with closing(connect(legacy)) as db, db:
+            db.executescript(schema.read_text(encoding='utf-8'))
+            db.execute(f'PRAGMA user_version = {version}')
+            db.execute("INSERT INTO customers (name, telegram_id, phone, address) VALUES ('Synthetic', 42, '0', 'Synthetic')")
+        before = legacy.read_bytes()
+        with closing(connect(legacy)) as writer:
+            writer.execute('BEGIN IMMEDIATE')
+            with patch('sqlite3.connect', side_effect=lambda *a, **kw: connect(*a, **{'timeout': 0, **kw})):
+                with self.assertRaisesRegex(sqlite3.OperationalError, '^database is locked$') as busy:
+                    initialize(legacy)
+                self.assertEqual(busy.exception.sqlite_errorcode, sqlite3.SQLITE_BUSY)
+            self.assertTrue(writer.in_transaction)
+            self.assertEqual(legacy.read_bytes(), before)
+            self.assertEqual(list(legacy.parent.glob(backup_pattern)), [])
+
+        start = Barrier(2, timeout=5)
+
+        def initialize_together():
+            start.wait()
+            return initialize(legacy)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = [pool.submit(initialize_together) for _ in range(2)]
+            self.assertEqual([attempt.result() for attempt in attempts], [None, None])
+        backups = list(legacy.parent.glob(backup_pattern))
+        self.assertEqual(len(backups), 1)
+        with closing(connect(backups[0])) as backup, closing(connect(legacy)) as db:
+            self.assertEqual(backup.execute('PRAGMA user_version').fetchone(), (version,))
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (3,))
+            self.assertEqual(db.execute('SELECT name FROM customers').fetchall(), [('Synthetic',)])
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
     def test_failed_migration_rolls_back(self):

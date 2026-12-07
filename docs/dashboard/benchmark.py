@@ -161,7 +161,47 @@ def writer_lock_probe(path):
                 if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
                     raise
                 return error.sqlite_errorcode
-    return None
+    return True
+
+
+def seed_v2(path):
+    # Empty application history plus one edited catalog row to verify preservation.
+    schema = Path(database.__file__).with_name('schema.sql').read_text(encoding='utf-8')
+    with closing(sqlite3.connect(path)) as db, db:
+        db.executescript(schema)
+        db.execute('PRAGMA user_version = 2')
+        db.execute('''INSERT INTO products (sku, name, description, category, price, cost, chicken_quarters)
+                      VALUES ('synthetic', 'Synthetic', '', 'Synthetic', 41000, 23000, 4)''')
+    return path
+
+
+def migrate_next(paths):
+    path = next(paths)
+    initialize(path)
+    return path
+
+
+def migration_matches(path):
+    backups = list(path.parent.glob(f'{path.name}.*.bak'))
+    if len(backups) != 1:
+        return False
+    with closing(sqlite3.connect(path)) as db, closing(sqlite3.connect(backups[0])) as backup:
+        return (db.execute('PRAGMA user_version').fetchone() == (3,)
+                and backup.execute('PRAGMA user_version').fetchone() == (2,)
+                and db.execute('SELECT sku, price FROM products').fetchall() == [('synthetic', 41000)]
+                and db.execute('PRAGMA foreign_key_check').fetchall() == [])
+
+
+def run_migration():
+    with TemporaryDirectory(prefix='pollosmart-v2-') as directory:
+        root = Path(directory)
+        locked = seed_v2(root / 'locked.sqlite3')
+        before = locked.read_bytes()
+        measure(f'V2 | Writer-lock initialize (SQLITE_BUSY, timeout={LOCK_TIMEOUT_MS} ms)',
+                partial(writer_lock_probe, locked), lambda result: result == sqlite3.SQLITE_BUSY)
+        assert locked.read_bytes() == before and list(root.iterdir()) == [locked]
+        paths = iter([seed_v2(root / f'v2-{n}.sqlite3') for n in range(26)])
+        measure('V2 | Uncontended migration (including backup)', partial(migrate_next, paths), migration_matches)
 
 
 def report_matches(report, day):
@@ -220,7 +260,7 @@ def print_plans(label, *runs):
     print(f'Plan | {label}: ' + ' / '.join(formatted))
 
 
-def run_mixed(path):
+def run_mixed(path, *, ready_lock_expected=sqlite3.SQLITE_BUSY):
     print('Mixed fixture | 10,000 orders | Bogotá 2025-01-01 to 2025-01-10 | warmup=1, runs=25')
 
     def lane(status, search=''):
@@ -260,8 +300,9 @@ def run_mixed(path):
             and tuple(row['id'] for row in result[0]) == first_attention_ids
             and not any(row['pending'] for row in result[0]))
     measure('Mixed | Ready initialize', partial(ready_initialize, path), lambda result: result is True)
-    measure(f'Mixed | Writer-lock initialize (SQLITE_BUSY, timeout={LOCK_TIMEOUT_MS} ms)',
-            partial(writer_lock_probe, path), lambda result: result == sqlite3.SQLITE_BUSY)
+    outcome = 'success' if ready_lock_expected is True else 'SQLITE_BUSY'
+    measure(f'Mixed | Ready initialize under writer lock ({outcome}, timeout={LOCK_TIMEOUT_MS} ms)',
+            partial(writer_lock_probe, path), lambda result: result == ready_lock_expected)
     for days, label in (((LAST,), 'comparison off, 1 report'),
                         ((LAST, previous), 'comparison on, 2 reports')):
         measure(f'Mixed | Statistics narrow range ({label})', partial(narrow_reports, days),
@@ -277,12 +318,13 @@ def run_mixed(path):
     print_plans('Overdue attention (exact total + first 5)', attention)
 
 
-def main():
+def main(ready_lock_expected=sqlite3.SQLITE_BUSY):
     run_legacy()
     with TemporaryDirectory(prefix='pollosmart-mixed-') as directory:
         path = Path(directory) / 'benchmark.sqlite3'
         seed_mixed(path)
-        run_mixed(path)
+        run_mixed(path, ready_lock_expected=ready_lock_expected)
+    run_migration()
 
 
 if __name__ == '__main__':

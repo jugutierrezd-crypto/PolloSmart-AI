@@ -66,7 +66,7 @@ def test_mixed_workloads_and_validators(database, monkeypatch, capsys):
     assert measurements == [
         'Mixed | Active first page (three lanes)', 'Mixed | Active ID hit', 'Mixed | Active name miss',
         'Mixed | History page 1', 'Mixed | History page 400', 'Mixed | Overdue attention (exact total + first 5 of 5000)',
-        'Mixed | Ready initialize', 'Mixed | Writer-lock initialize (SQLITE_BUSY, timeout=50 ms)',
+        'Mixed | Ready initialize', 'Mixed | Ready initialize under writer lock (SQLITE_BUSY, timeout=50 ms)',
         'Mixed | Statistics narrow range (comparison off, 1 report)',
         'Mixed | Statistics narrow range (comparison on, 2 reports)', 'Mixed | History CSV (4900 rows)',
     ]
@@ -90,3 +90,13 @@ def test_ready_initialize_and_lock_probe_leave_database_unchanged(database):
         assert db.execute('PRAGMA user_version').fetchone() == (3,)
         assert list(db.iterdump()) == before
         assert list(database.parent.iterdir()) == [database]
+
+
+def test_v2_lock_probe_then_real_migration(database):
+    benchmark.seed_v2(database)
+    before = database.read_bytes()
+    assert benchmark.writer_lock_probe(database) == sqlite3.SQLITE_BUSY
+    assert database.read_bytes() == before
+    assert list(database.parent.iterdir()) == [database]
+    assert benchmark.migrate_next(iter([database])) == database
+    assert benchmark.migration_matches(database)

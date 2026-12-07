@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuaderno de preguntas · PolloSmart AI</title>
+<style>
+:root{--brand:#C2410C;--brand-soft:#FFF0E5;--ink:#182230;--canvas:#F6F7F9;--surface:#FFFFFF;--muted:#667085}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+h1{font-size:clamp(1.75rem,3vw,2.75rem);line-height:1.12;letter-spacing:-.035em}
+h2{font-size:1.25rem;line-height:1.25}
+h3{font-size:1rem}
+p+ p,h2+ p,h3+ p{margin-top:.4rem}
+ul,ol{padding-inline-start:1.3rem;margin:.6rem 0 0}
+a{color:var(--brand);text-underline-offset:.2em}
+:focus-visible,main:focus{outline:3px solid var(--brand);outline-offset:3px}
+.skip{position:absolute;inset-inline-start:1rem;top:0;background:var(--surface);padding:.75rem;z-index:2}
+.skip:not(:focus){clip-path:inset(50%)}
+.mast{background:var(--surface);border-bottom:1px solid var(--ink)}
+.mast>div,.wrap{width:min(100%,var(--measure,96rem));margin-inline:auto;padding-inline:clamp(1rem,3vw,3.5rem)}
+.mast>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem 1rem;padding-block:.7rem}
+.mark{display:inline-grid;place-items:center;background:var(--brand);color:var(--surface);width:1.8rem;height:1.8rem;margin-inline-end:.4rem;border-radius:.4rem}
+.mast small,.muted{color:var(--muted)}
+.wrap{padding-block:clamp(1rem,3vw,2.5rem)}
+.eyebrow{font-size:.8rem;font-weight:750;letter-spacing:.095em;text-transform:uppercase;color:var(--muted);margin-bottom:.35rem}
+.intro{margin-bottom:1.25rem}
+.jump{display:flex;flex-wrap:wrap;gap:0 1.1rem;margin-top:.3rem}
+.jump a,summary{min-height:44px;align-content:center}
+summary{cursor:pointer;font-weight:700;color:var(--brand)}
+details[open]>summary{margin-bottom:.75rem}
+.panel{background:var(--surface);border:1px solid color-mix(in srgb,var(--ink) 18%,var(--surface));border-radius:.7rem;padding:clamp(.9rem,2vw,1.65rem);min-width:0}
+.status{background:var(--brand-soft);border-inline-start:4px solid var(--brand);padding:.8rem 1rem;margin-block:1rem}
+.future{font-size:.9rem;color:var(--muted)}
+.transcript{border-block:1px dashed var(--muted);margin-block:1rem;padding:1.2rem .1rem;min-height:7rem;display:grid;align-content:center;gap:.3rem}
+.prompts{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.55rem}
+.prompts li{padding:.38rem .65rem;border-radius:.5rem;background:var(--canvas);border:1px solid color-mix(in srgb,var(--ink) 18%,var(--surface))}
+.composer{margin-top:1.25rem}
+.composer label{display:block;font-weight:700}
+.composer div{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:.5rem}
+textarea,button{font:inherit;color:var(--muted);border:1px solid var(--muted);border-radius:.45rem;background:var(--canvas);padding:.65rem;opacity:1}
+textarea{min-width:0;flex:1 1 15rem;resize:none}
+button{min-height:44px;align-self:end}
+.history dl,.arch dl{margin-top:.75rem}
+.history dt,.arch dt{font-weight:700}
+.history dd+dt,.arch dd+dt{border-top:1px solid color-mix(in srgb,var(--ink) 18%,var(--surface));margin-top:.7rem;padding-top:.6rem}
+.lower{display:grid;gap:1rem;margin-top:1rem}
+.samples,.states{display:grid;gap:.75rem;margin-top:1rem}
+.samples article,.states li{background:var(--canvas);border-radius:.45rem;padding:.8rem;min-width:0}
+.states{list-style:none;padding:0}
+.samples h3,.states strong{display:block;margin-bottom:.35rem}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{text-align:start;padding:.3rem;border-bottom:1px solid var(--muted)}
+.plot{min-height:4.4rem;border-inline-start:2px solid var(--muted);border-bottom:2px solid var(--muted);display:grid;place-items:center;padding:.45rem;text-align:center;margin-bottom:.3rem}
+footer{border-top:1px solid var(--muted);margin-top:1.5rem;padding-top:.7rem}
+@media(min-width:44rem){.samples,.states{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+body{--measure:55rem}.sheet{display:grid;gap:1rem}.start{border-top:4px solid var(--brand)}.start .status{margin-top:0}
+@media(min-width:44rem){.start .prompts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:75rem){body{--measure:64rem}.sheet{gap:1.35rem}.sheet .panel{padding-inline:2rem}}
+@media(min-width:112rem){body{--measure:72rem}.sheet .panel{padding-inline:2.75rem}.formats-grid .samples{grid-template-columns:repeat(4,minmax(0,1fr))}}</style>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header class="mast"><div><strong><span class="mark" aria-hidden="true">P</span>PolloSmart AI</strong><small>Administración / Asistente IA · Artboard</small></div></header>
+<main class="wrap" id="main" tabindex="-1">
+<header class="intro"><p class="eyebrow">Bloque 4 / 02 · Cuaderno de preguntas</p><h1>Asistente IA</h1><p class="muted">Primero encuentra una pregunta útil. Después, revisa dónde aparecerían y se guardarían las respuestas.</p><nav class="jump" aria-label="Secciones del asistente"><a href="#conversacion">Conversación</a><a href="#historial">Historial</a><a href="#formatos">Formatos</a></nav></header>
+<div class="sheet"><section class="panel start" aria-label="Antes de preguntar"><div class="status" id="availability"><strong><span aria-hidden="true">⊘ </span>No configurado</strong><p>El asistente no tiene una conexión de IA activa. No se pueden enviar preguntas ni generar respuestas.</p></div><section aria-labelledby="prompt-title"><h3 id="prompt-title">Preguntas sugeridas</h3><p class="muted">Ejemplos para cuando el asistente esté disponible.</p><ul class="prompts"><li>¿Cómo variaron las ventas esta semana?</li><li>¿Qué pedidos requieren atención?</li><li>¿Qué productos tuvieron más cancelaciones?</li></ul></section></section>
+<section class="panel conversation" aria-labelledby="chat-title" id="conversacion">
+  <h2 id="chat-title">Conversación</h2><p class="muted">Aquí se leerán los turnos de la conversación.</p>
+  <div class="transcript"><strong>Aún no hay mensajes</strong><p class="muted">Las preguntas y respuestas aparecerán aquí cuando el asistente esté disponible.</p></div>
+  
+  <div class="composer">
+    <label for="question">Tu pregunta</label><p id="why" class="muted">Envío deshabilitado: la IA no está configurada.</p>
+    <div><textarea id="question" aria-describedby="why" rows="2" disabled></textarea><button type="button" disabled>Enviar pregunta</button></div>
+  </div>
+</section>
+<section class="panel history" id="historial"><h2>Historial de conversación</h2><details><summary>Ver índice · sin conversaciones</summary><dl><dt>Recientes</dt><dd>No hay conversaciones guardadas.</dd><dt>Archivadas</dt><dd>No hay conversaciones archivadas.</dd></dl><p class="future">Cuando haya historial, aquí se podrán localizar conversaciones anteriores.</p></details></section>
+<section class="panel formats-grid" id="formatos"><h2>Formatos ilustrativos</h2><p class="muted">Muestras de presentación, no respuestas generadas. No contienen datos de PolloSmart.</p><div class="samples">
+  <article><h3>Texto</h3><p><strong>Resumen</strong></p><p>Espacio para la explicación, el periodo y la procedencia.</p></article>
+  <article><h3>Indicador</h3><dl><dt>Pedidos activos</dt><dd>— Sin valor de muestra</dd></dl></article>
+  <article><h3>Tabla</h3><table><caption>Plantilla sin registros</caption><thead><tr><th scope="col">Periodo</th><th scope="col">Pedidos</th></tr></thead><tbody><tr><td colspan="2">Sin filas de muestra</td></tr></tbody></table></article>
+  <article><h3>Gráfica</h3><figure><div class="plot" aria-hidden="true">Sin serie de muestra</div><figcaption>Eje vertical: pedidos. Eje horizontal: periodo. No hay valores trazados.</figcaption></figure></article>
+</div></section>
+<details class="panel arch"><summary>Arquitectura · sin integraciones activas en este tablero</summary><p class="muted">Estructura prevista. Este tablero no ejecuta ni verifica integraciones.</p><dl>
+  <dt>Skills · En desarrollo</dt><dd>Definen las tareas que podrá interpretar el asistente.</dd>
+  <dt>Tools · Sin conexión activa</dt><dd>Representan los accesos a datos y operaciones que se integren.</dd>
+  <dt>Guardrails · En desarrollo</dt><dd>Definen los límites de acceso, uso de datos y acciones.</dd>
+</dl></details>
+<details class="panel" id="estados"><summary>Estados de una conexión futura</summary><p class="muted">Referencias estáticas para una integración futura. No representan actividad actual.</p><ul class="states">
+  <li><strong><span aria-hidden="true">◷ </span>Cargando</strong>La consulta está en curso; aún no hay un resultado.</li>
+  <li><strong><span aria-hidden="true">! </span>Error de consulta</strong>No se obtuvo una respuesta. En este escenario se conserva la pregunta para reintentar.</li>
+  <li><strong><span aria-hidden="true">✓ </span>Conectado · éxito futuro</strong>Solo tras verificar la conexión. Este ejemplo no habilita el envío.</li>
+  <li><strong><span aria-hidden="true">— </span>Sin datos</strong>La consulta terminó correctamente, pero no encontró registros en el periodo solicitado.</li>
+</ul></details></div>
+<footer class="muted">Maqueta estática · No envía consultas ni guarda conversaciones.</footer>
+</main>
+</body>
+</html>

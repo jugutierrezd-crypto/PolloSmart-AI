@@ -267,11 +267,11 @@ class CustomerConversation:
             return self.command(tools, session, f'/cancelar {match[1]} {match[2]}')
         query = ' '.join(re.findall(r'[a-z0-9]+', query))  # Ignore emojis and punctuation in product text.
         mode, quantity, product = 'add', 1, None
-        if match := re.fullmatch(r'(?:cambiar|dejar)(?: a)?\s+([0-9]{1,2})\s+(.+)', query):
+        if match := re.fullmatch(r'(?:cambiar|dejar)(?: a)?\s+([0-9]{1,3})\s+(.+)', query):
             mode, quantity, product = 'set', int(match[1]), match[2]
         elif match := re.fullmatch(r'(?:quitar|eliminar)\s+(.+)', query):
             mode, quantity, product = 'remove', 0, match[1]
-        elif match := re.fullmatch(r'(?:(?:agrega|agregar|agregame|quiero|dame)\s+)?(\d{1,2})\s+(.+)', query):
+        elif match := re.fullmatch(r'(?:(?:agrega|agregar|agregame|quiero|dame)\s+)?(\d{1,3})\s+(.+)', query):
             quantity, product = int(match[1]), match[2]
         elif match := re.fullmatch(r'(?:agrega|agregar|agregame|quiero|dame)\s+(.+)', query):
             product = match[1]

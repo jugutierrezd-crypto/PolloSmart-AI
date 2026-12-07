@@ -122,9 +122,9 @@ def test_transition_retries_and_concurrent_delivery(service):
         await asyncio.gather(*(deliver_pending(service.path, sender, now=lambda: 100) for _ in range(2)))
         await deliver_pending(service.path, sender, now=lambda: 100)
         assert calls == [{'chat_id': 123, 'text': f'Pedido #{order_id} · {message}'}
-                         for message in ('¡Tu pedido ha sido aceptado! Estamos preparando tu comida.',
-                                         '¡Tu pedido está en camino!',
-                                         'Tu pedido ha sido completado. Gracias por elegir PolloSmart.')]
+                         for message in ('👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.',
+                                         '🛵 ¡Tu pedido está en camino!',
+                                         '✅ Pedido entregado. ¡Gracias por elegir PolloSmart!')]
 
     asyncio.run(send())
 
@@ -162,11 +162,11 @@ def test_cancel_approve_reject_and_retry(service):
         sender.assert_not_awaited()
         await deliver_pending(service.path, sender, now=lambda: 120)
         assert sorted(call.kwargs['text'] for call in sender.await_args_list) == sorted([
-            f'Pedido #{approved} · ¡Tu pedido ha sido aceptado! Estamos preparando tu comida.',
-            f'Pedido #{rejected} · ¡Tu pedido ha sido aceptado! Estamos preparando tu comida.',
-            f'Pedido #{approved} · Aprobamos tu solicitud de cancelación. Tu pedido ha sido cancelado.',
-            f'Pedido #{rejected} · Tu solicitud de cancelación fue rechazada.',
-            f'Pedido #{cancelled} · Tu pedido ha sido cancelado.'])
+            f'Pedido #{approved} · 👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.',
+            f'Pedido #{rejected} · 👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.',
+            f'Pedido #{approved} · ❌ Aprobamos tu solicitud: cancelamos tu pedido.',
+            f'Pedido #{rejected} · No pudimos aprobar tu solicitud de cancelación. Tu pedido sigue en curso.',
+            f'Pedido #{cancelled} · ❌ Cancelamos tu pedido.'])
         assert all(c.kwargs['chat_id'] == 123 for c in sender.await_args_list)
 
     asyncio.run(send())
@@ -210,8 +210,8 @@ def test_concurrent_approval_and_stale_rejection_cannot_duplicate_resolution(ser
     sender = AsyncMock()
     asyncio.run(deliver_pending(service.path, sender, now=lambda: 100))
     assert [call.kwargs for call in sender.await_args_list] == [
-        {'chat_id': 123, 'text': f'Pedido #{order_id} · ¡Tu pedido ha sido aceptado! Estamos preparando tu comida.'},
-        {'chat_id': 123, 'text': f'Pedido #{order_id} · Aprobamos tu solicitud de cancelación. Tu pedido ha sido cancelado.'},
+        {'chat_id': 123, 'text': f'Pedido #{order_id} · 👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.'},
+        {'chat_id': 123, 'text': f'Pedido #{order_id} · ❌ Aprobamos tu solicitud: cancelamos tu pedido.'},
     ]
 
 
@@ -264,7 +264,7 @@ def test_existing_application_recovers_an_interrupted_claim(service, monkeypatch
         await deliver_pending(service.path, sender, now=lambda: now)
         sender.assert_not_awaited()
         await deliver_pending(service.path, sender, now=lambda: now + LEASE_SECONDS)
-        sender.assert_awaited_once_with(chat_id=123, text=f'Pedido #{order_id} · ¡Tu pedido ha sido aceptado! Estamos preparando tu comida.')
+        sender.assert_awaited_once_with(chat_id=123, text=f'Pedido #{order_id} · 👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.')
 
     asyncio.run(exercise())
 

@@ -124,7 +124,7 @@ def submit_transition(restaurant, old, new, action, message):
 
 def test_waiting_order_starts_preparation(restaurant):
     app, order_id = submit_transition(restaurant, 'EN_ESPERA', 'EN_PROCESO', 'Iniciar preparación',
-                                      '¡Tu pedido ha sido aceptado! Estamos preparando tu comida.')
+                                      '👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.')
     assert app.subheader[0].value == f'Pedido #{order_id} · En proceso'
     button(app, 'Volver al listado').click().run()
     assert app.button(key=f'open-{order_id}').label == f'Marcar como enviado · #{order_id}'
@@ -132,7 +132,7 @@ def test_waiting_order_starts_preparation(restaurant):
 
 def test_preparing_order_moves_to_sent_lane(restaurant):
     app, order_id = submit_transition(restaurant, 'EN_PROCESO', 'ENVIADO', 'Marcar como enviado',
-                                      '¡Tu pedido está en camino!')
+                                      '🛵 ¡Tu pedido está en camino!')
     button(app, 'Volver al listado').click().run()
     waiting, preparing, sent = app.columns[-3:]
     assert not waiting.button and not preparing.button
@@ -141,7 +141,7 @@ def test_preparing_order_moves_to_sent_lane(restaurant):
 
 def test_sent_order_completion_moves_to_history(restaurant):
     app, order_id = submit_transition(restaurant, 'ENVIADO', 'COMPLETADO', 'Completar pedido',
-                                      'Tu pedido ha sido completado. Gracias por elegir PolloSmart.')
+                                      '✅ Pedido entregado. ¡Gracias por elegir PolloSmart!')
     assert f'open-{order_id}' not in [element.key for element in app.button]
     app.radio(key='navigation').set_value('Historial').run()
     assert not app.exception and not app.error
@@ -169,7 +169,7 @@ def test_pending_cancellation_approval(restaurant):
     assert detail['payments'] == before[1]['payments'] and detail['payment_status'] == before[1]['payment_status']
     assert_transition(restaurant, order_id, before[2], 'EN_PROCESO', 'CANCELADO')
     assert_event(restaurant, before[3], order_id, 'APROBADA',
-                 'Aprobamos tu solicitud de cancelación. Tu pedido ha sido cancelado.')
+                 '❌ Aprobamos tu solicitud: cancelamos tu pedido.')
 
 
 def reject_pending(restaurant, status):
@@ -200,7 +200,7 @@ def reject_pending(restaurant, status):
     assert (request['status'], request['resolved_by']) == ('RECHAZADA', 'administrador')
     assert request['resolved_at'] and restaurant.list_orders(cancellation_pending=True) == []
     assert restaurant.history(order_id) == history
-    assert_event(restaurant, events, order_id, 'RECHAZADA', 'Tu solicitud de cancelación fue rechazada.')
+    assert_event(restaurant, events, order_id, 'RECHAZADA', 'No pudimos aprobar tu solicitud de cancelación. Tu pedido sigue en curso.')
     button(app, 'Volver al listado').click().run()
     assert f'open-{order_id}' not in [element.key for element in app.button]
 
@@ -268,5 +268,5 @@ def test_cancellation_boundary_matrix(restaurant, subtests):
                 expected.pop('cancellation')
                 assert detail == expected
                 assert_transition(restaurant, order_id, before[2], 'EN_ESPERA', 'CANCELADO')
-                assert_event(restaurant, before[3], order_id, 'CANCELADO', 'Tu pedido ha sido cancelado.')
+                assert_event(restaurant, before[3], order_id, 'CANCELADO', '❌ Cancelamos tu pedido.')
                 assert f'open-{order_id}' not in [element.key for element in app.button]

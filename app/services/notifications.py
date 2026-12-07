@@ -1,12 +1,12 @@
 """Persistent Telegram event creation inside the caller's write transaction."""
 
 MESSAGES = {
-    'EN_PROCESO': '¡Tu pedido ha sido aceptado! Estamos preparando tu comida.',
-    'ENVIADO': '¡Tu pedido está en camino!',
-    'COMPLETADO': 'Tu pedido ha sido completado. Gracias por elegir PolloSmart.',
-    'CANCELADO': 'Tu pedido ha sido cancelado.',
-    'APROBADA': 'Aprobamos tu solicitud de cancelación. Tu pedido ha sido cancelado.',
-    'RECHAZADA': 'Tu solicitud de cancelación fue rechazada.',
+    'EN_PROCESO': '👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.',
+    'ENVIADO': '🛵 ¡Tu pedido está en camino!',
+    'COMPLETADO': '✅ Pedido entregado. ¡Gracias por elegir PolloSmart!',
+    'CANCELADO': '❌ Cancelamos tu pedido.',
+    'APROBADA': '❌ Aprobamos tu solicitud: cancelamos tu pedido.',
+    'RECHAZADA': 'No pudimos aprobar tu solicitud de cancelación. Tu pedido sigue en curso.',
 }
 
 

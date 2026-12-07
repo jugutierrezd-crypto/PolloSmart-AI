@@ -145,11 +145,11 @@ class CustomerOrders:
             return summary(db, owner(db, telegram_id, order_id))
 
     def cancel(self, telegram_id, order_id, reason, *, draft_only=False):
-        reason = text(reason)
-        if len(reason) > 300:
-            raise ValueError('El motivo puede tener hasta 300 caracteres.')
         with transaction(self.restaurant.path) as db:
             order = owner(db, telegram_id, order_id)
+            reason = text(reason)
+            if len(reason) > 300:
+                raise ValueError('El motivo puede tener hasta 300 caracteres.')
             status = order['status']
             if draft_only and status != 'BORRADOR':
                 raise ValueError('Ese borrador ya no está vigente.')

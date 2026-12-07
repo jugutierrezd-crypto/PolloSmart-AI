@@ -2,6 +2,7 @@ import asyncio
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import AsyncMock
 
 import pytest
@@ -169,6 +170,74 @@ def test_cancel_approve_reject_and_retry(service):
         assert all(c.kwargs['chat_id'] == 123 for c in sender.await_args_list)
 
     asyncio.run(send())
+
+
+def test_concurrent_approval_and_stale_rejection_cannot_duplicate_resolution(service):
+    from app.telegram_bot.outbox import deliver_pending
+
+    order_id = order(service)
+    service.update_status(order_id, 'EN_PROCESO', actor='administrador')
+    customer = CustomerOrders(service, 0)
+    customer.cancel(123, order_id, 'Cambio de planes')
+    history_before = service.history(order_id)
+    barrier = Barrier(2, timeout=5)
+
+    def approve(_):
+        barrier.wait()
+        try:
+            return Restaurant(service.path).resolve_cancellation_request(order_id, approve=True)
+        except ValueError as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(approve, range(2)))
+    assert results.count(None) == 1 and results.count('No pending cancellation request') == 1
+    detail = service.get_order(order_id)
+    history = service.history(order_id)
+    assert detail['status'] == 'CANCELADO' and detail['payments'] == []
+    assert detail['cancellation']['reason'] == 'Cambio de planes'
+    assert detail['cancellation_request']['status'] == 'APROBADA'
+    assert not customer.status(123, order_id)['cancellation_pending']
+    assert history[:-1] == history_before
+    assert (history[-1]['old_status'], history[-1]['new_status'], history[-1]['actor']) == (
+        'EN_PROCESO', 'CANCELADO', 'administrador')
+    before = service.path.read_bytes()
+    with pytest.raises(ValueError) as exc:
+        service.resolve_cancellation_request(order_id, approve=False)
+    assert str(exc.value) == 'No pending cancellation request'
+    assert service.path.read_bytes() == before
+    assert (service.get_order(order_id), service.history(order_id)) == (detail, history)
+    sender = AsyncMock()
+    asyncio.run(deliver_pending(service.path, sender, now=lambda: 100))
+    assert [call.kwargs for call in sender.await_args_list] == [
+        {'chat_id': 123, 'text': f'Pedido #{order_id} · ¡Tu pedido ha sido aceptado! Estamos preparando tu comida.'},
+        {'chat_id': 123, 'text': f'Pedido #{order_id} · Aprobamos tu solicitud de cancelación. Tu pedido ha sido cancelado.'},
+    ]
+
+
+def test_foreign_and_unknown_orders_return_the_same_customer_denial(service):
+    order_id = order(service)
+    customer = CustomerOrders(service, 0)
+    other = 456
+    customer.draft(other, create=True)
+    assert customer.orders(other) == []
+    assert customer.status(123, order_id)['status'] == 'EN_ESPERA'
+    before = service.path.read_bytes()
+    for reason, error in ((' ', 'Expected non-empty text'), ('x' * 301, 'El motivo puede tener hasta 300 caracteres.')):
+        with pytest.raises(ValueError) as exc:
+            customer.cancel(123, order_id, reason)
+        assert str(exc.value) == error
+        assert service.path.read_bytes() == before
+    denial = 'No encontré ese pedido entre tus pedidos.'
+    for target in (order_id, order_id + 100):
+        for operation in (lambda: customer.status(other, target),
+                          lambda: customer.cancel(other, target, 'Cambio de planes'),
+                          lambda: customer.cancel(other, target, ' '),
+                          lambda: customer.cancel(other, target, 'x' * 301)):
+            with pytest.raises(ValueError) as exc:
+                operation()
+            assert str(exc.value) == denial
+            assert service.path.read_bytes() == before
 
 
 def test_existing_application_recovers_an_interrupted_claim(service, monkeypatch):

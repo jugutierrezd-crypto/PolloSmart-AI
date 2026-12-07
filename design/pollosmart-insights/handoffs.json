@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-ruta-de-gestion.html",
+  "handoffs": {
+    "01-ruta-de-gestion.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-07T05:48:43.491Z",
+      "startedAt": "2026-12-07T05:48:46.566Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/dashboard-ux-ui.md",
+      "note": "Implementando la dirección elegida en Productos, Estadísticas e Historial."
+    }
+  }
+}

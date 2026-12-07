@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cuaderno de operación · PolloSmart AI</title>
+<style>
+*{box-sizing:border-box}
+:root{--brand:#C2410C;--brand-soft:#FFF0E5;--ink:#182230;--canvas:#F6F7F9;--surface:#FFFFFF;--muted:#667085}
+body{margin:0;color:var(--ink);background:var(--canvas);font:1rem/1.5 system-ui,sans-serif}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+a,button,summary,input,select,textarea{font:inherit;color:inherit}
+button,select,input:not([type=checkbox]),textarea{border:1px solid var(--muted);background:var(--surface);border-radius:.45rem;min-height:44px;padding:.48rem .72rem;max-width:100%}
+button,summary,select{cursor:pointer}
+button:hover:not(:disabled),a:hover,summary:hover{background:var(--brand-soft);color:var(--ink)}
+button:disabled{opacity:.65;cursor:default}
+button[aria-pressed=true],a[aria-current=page]{background:var(--brand-soft);border-color:var(--brand);font-weight:750}
+button.primary{background:var(--brand);color:var(--surface);border-color:var(--brand);font-weight:700}
+label{display:grid;gap:.25rem;font-weight:650;min-width:0}
+label.choice{display:flex;align-items:center;min-height:44px;font-weight:500}
+fieldset{border:1px solid var(--muted);border-radius:.45rem;min-inline-size:0;margin:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+summary{padding:.6rem 0;min-height:44px;font-weight:700}
+p,h1,h2,h3,figure{margin:0}
+p{max-width:74ch}h1{font-size:clamp(1.75rem,4vw,3rem);line-height:1.07}h2{font-size:clamp(1.55rem,3vw,2.35rem);line-height:1.1}h3{line-height:1.2}
+header p,.tools p,.help{color:var(--muted)}
+.skip{position:absolute;top:0;left:.75rem;transform:translateY(-130%);z-index:3;background:var(--surface);padding:.75rem}.skip:focus{transform:none}
+.brand{font-weight:800;letter-spacing:.03em}.kicker{font-size:.8rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+.mast{padding:clamp(1rem,3vw,2.5rem);background:var(--surface);display:grid;gap:.55rem;border-bottom:1px solid var(--muted)}
+.nav{display:flex;flex-wrap:wrap;gap:.4rem}.nav a{display:flex;align-items:center;min-height:44px;padding:.4rem .7rem;border:1px solid var(--muted);border-radius:.45rem;text-decoration:none}
+.module{display:grid;gap:1rem;min-width:0;scroll-margin-top:1rem}
+.sectionHead{display:grid;gap:.5rem}
+.note{padding:.8rem 1rem;background:var(--brand-soft);border-inline-start:4px solid var(--brand);max-width:none}
+.tools{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;min-width:0}.tools p{align-self:center}
+.notice:not(:empty){padding:.75rem;border:1px solid var(--muted);border-radius:.45rem;background:var(--surface)}
+.notice:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.demo{border-bottom:1px solid var(--muted)}.demo .tools{padding-bottom:.75rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.85rem}
+.product{min-width:0;background:var(--surface);border:1px solid var(--muted);border-radius:.6rem;overflow-wrap:anywhere}
+.cards .product{overflow:hidden}.product svg{width:100%;height:auto;display:block;background:var(--brand-soft)}
+.productData{padding:1rem;display:grid;gap:.55rem;justify-items:start}.productData button{margin-top:.35rem}
+.money{margin:0;display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-variant-numeric:tabular-nums}.money dt{font-size:.84rem}.money dd{margin:0;font-weight:800}.status{font-weight:750}
+.list{display:grid;gap:.4rem}
+.list .product svg{display:none}.list .productData{grid-template-columns:minmax(8rem,1.15fr) minmax(12rem,1fr) minmax(8rem,1fr) auto;align-items:center}.list .desc{grid-row:2;grid-column:1/-1}
+#period-copy{margin-bottom:.6rem;font-weight:700}
+.report-nav{margin-bottom:.8rem}.report{background:var(--surface);border:1px solid var(--muted);border-radius:.6rem;padding:clamp(.75rem,2vw,1.25rem);display:grid;align-content:start;gap:.75rem;min-width:0}.report p{max-width:60ch}
+.bars{display:grid;gap:.65rem}.bar{display:grid;gap:.25rem}.barline{display:flex;justify-content:space-between;gap:.4rem;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.track{height:.8rem;background:var(--canvas);border:1px solid var(--muted);border-radius:.2rem;overflow:hidden}.fill{display:block;height:100%;background:var(--brand)}.prior .fill{background:var(--ink)}
+.ranking{margin:0;padding-inline-start:1.5rem}.ranking li{padding:.3rem 0}.ranking li span{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.heat{width:100%;border-collapse:separate;border-spacing:2px;text-align:center;font-variant-numeric:tabular-nums;font-size:.875rem}.heat th,.heat td{padding:.3rem .1rem}.heat td{border:1px solid var(--muted)}.heat .mid{background:var(--brand-soft)}.heat .high{background:var(--brand);color:var(--surface);font-weight:800}
+.order-list{margin:.65rem 0;padding:0;list-style:none;background:var(--surface);border:1px solid var(--muted);border-radius:.6rem}.order-list:empty{display:none}.order-list li+li{border-top:1px solid var(--muted)}
+.order{padding:.75rem;display:grid;grid-template-columns:minmax(5rem,1fr) minmax(6rem,1fr) minmax(6rem,1fr) auto;align-items:center;gap:.5rem;font-variant-numeric:tabular-nums}
+.private,#inspector{padding:1rem;background:var(--brand-soft);overflow-wrap:anywhere}.private p,#inspector p{margin:.5rem 0}#inspector{align-self:start;border:1px solid var(--brand);border-radius:.45rem}
+dialog{max-width:min(34rem,calc(100% - 2rem));max-height:calc(100% - 2rem);border:2px solid var(--ink);border-radius:.6rem;color:var(--ink);background:var(--surface);padding:1.2rem}
+dialog::backdrop{background:var(--ink);opacity:.65}#editor{display:grid;gap:1rem}.edit-grid{display:grid;gap:.55rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}textarea{width:100%;resize:vertical}
+@media(max-width:72rem){.list .productData{grid-template-columns:1fr 1fr}.list .desc{grid-row:auto}.order{grid-template-columns:1fr 1fr}}
+@media(max-width:36rem){.list .productData{grid-template-columns:1fr}.mast{padding:1rem}.module{gap:.8rem}.tools label:has(select),.tools label:has(input[type=search]),.tools fieldset{width:100%}.order{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+h4{margin:.25rem 0;font-size:1rem}.report h3{font-size:1.35rem}
+.mast>*{width:min(100%,76rem);margin-inline:auto}.mast h1{max-width:none}.nav{margin-top:.55rem}main{width:min(100%,80rem);margin:auto;padding:clamp(1rem,3vw,2.5rem)}.module{padding-block:clamp(1rem,3vw,2rem);border-bottom:1px solid var(--muted)}.module:last-child{border:none}.report-nav{display:none}#reports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}.comparisons{display:grid;gap:.75rem}@media(max-width:55rem){#reports{grid-template-columns:1fr}}
+</style></head>
+<body data-layout="folio" data-start="productos">
+<a class="skip" href="#overview">Saltar al contenido</a>
+<div class="shell"><header class="mast"><span class="brand">PolloSmart AI · Bloque 3</span><h1>Cuaderno de operación</h1><p>Un recorrido continuo: de la oferta al resultado, y del resultado al pedido. Maqueta local con ejemplos, sin conexión a pedidos reales.</p><nav class="nav" aria-label="Secciones del bloque"><a href="#productos">Productos</a><a href="#estadisticas">Estadísticas</a><a href="#historial">Historial</a></nav></header>
+<main id="overview" tabindex="-1">
+<section class="module" id="productos" aria-labelledby="pt"><header class="sectionHead"><span class="kicker">01 / Administración</span><h2 id="pt" tabindex="-1">Productos</h2><p>Ajusta lo que vendes y lo que cuesta prepararlo.</p></header>
+<p class="note"><strong>Histórico protegido.</strong> Los cambios aplican a pedidos futuros. Cada pedido conserva el precio y costo registrados al crearse.</p>
+<div class="tools" role="group" aria-label="Vista de productos"><button type="button" data-mode="cards" aria-pressed="true">Catálogo visual</button><button type="button" data-mode="list" aria-pressed="false">Lista compacta</button></div>
+<div data-demo="p"></div><div id="p-notice" class="notice" role="status"></div><div id="p-data"><div id="catalog"></div></div></section>
+<section class="module" id="estadisticas" aria-labelledby="st"><header class="sectionHead"><span class="kicker">02 / Análisis</span><h2 id="st" tabindex="-1">Estadísticas</h2><p>Compara períodos y encuentra cuándo y qué se vende mejor.</p></header>
+<p class="note"><strong>Contenido ilustrativo de diseño · No son datos reales.</strong> Todas las cifras, fechas, porcentajes y archivos de esta vista son de ejemplo.</p>
+<form class="tools" id="stats-filter"><label>Semana actual<select id="period"><option value="0">8–14 junio 2026</option><option value="1">1–7 junio 2026</option></select></label><label>Producto<select id="segment"><option value="all">Todos</option><option value="combo">Combo familiar</option></select></label><button class="primary">Aplicar filtros</button><button type="button" id="sx">Exportar CSV ilustrativo</button></form>
+<div data-demo="s"></div><div id="s-notice" class="notice" role="status"></div><div id="s-data">
+<p id="period-copy"></p><div class="tools report-nav" role="group" aria-label="Informe"><button data-report="sales" aria-pressed="true">Ventas</button><button data-report="profits" aria-pressed="false">Rentabilidad</button><button data-report="products" aria-pressed="false">Productos</button><button data-report="cancels" aria-pressed="false">Cancelaciones</button></div><div id="reports"></div>
+</div></section>
+<section class="module" id="historial" aria-labelledby="ht"><header class="sectionHead"><span class="kicker">03 / Consulta</span><h2 id="ht" tabindex="-1">Historial</h2><p>Revisa pedidos sin modificar el registro de operación.</p></header>
+<form class="tools" id="history-filter" role="search"><label>Buscar por número de pedido<input id="query" type="search" placeholder="Ej. 318"></label><label>Estados finales<select id="terminal"><option value="both">Completados y cancelados</option><option value="Completado">Completados</option><option value="Cancelado">Cancelados</option></select></label><button class="primary">Buscar</button><button type="reset">Restablecer</button><fieldset><legend>Incluir también</legend><label class="choice"><input id="active" type="checkbox"> Activos (en espera, en proceso y enviado)</label><label class="choice"><input id="draft" type="checkbox"> Borradores</label></fieldset></form>
+<div class="tools"><button id="hx">Exportar CSV sin datos personales</button><p>Exporta todos los resultados filtrados, no solo esta página. No incluye nombres, contactos ni direcciones.</p></div>
+<div data-demo="h"></div><div id="h-notice" class="notice" role="status"></div><div id="h-data"><div class="history-body"><div><p id="h-count" role="status"></p><ul id="orders" class="order-list"></ul><nav class="tools" aria-label="Paginación de pedidos"><button id="prev">Anterior</button><span id="page" role="status"></span><button id="next">Siguiente</button></nav></div><aside id="inspector" hidden aria-label="Detalle de pedido" tabindex="-1"></aside></div></div></section>
+<noscript><p>Activa JavaScript para explorar los datos ilustrativos y los controles de la maqueta.</p></noscript>
+</main></div>
+<dialog id="edit" aria-labelledby="edit-title"><form id="editor"><h2 id="edit-title"></h2><div class="edit-grid"><label>Precio (COP)<input name="price" type="number" min="0" step="1" required></label><label>Costo (COP)<input name="cost" type="number" min="0" step="1" required></label><label>Disponibilidad<select name="available"><option value="yes">Disponible</option><option value="no">No disponible</option></select></label></div><label>Descripción<textarea name="desc" rows="3" maxlength="240" required></textarea></label><p>Solo cambia esta maqueta local. Los pedidos anteriores conservan su precio y costo.</p><div class="tools"><button class="primary">Guardar cambios de ejemplo</button><button type="button" id="edit-close">Cancelar edición</button></div></form></dialog>
+<script>
+
+'use strict';
+const $ = id => document.getElementById(id);
+const kind = document.body.dataset.layout;
+const properties = ['productos','estadisticas','historial'];
+const panel = id => $(id).querySelector('h2');
+function navigate(focus=false){
+  const id=properties.includes(location.hash.slice(1))?location.hash.slice(1):document.body.dataset.start;
+  if(kind!=='folio'){
+    for(const name of properties){
+      $(name).hidden=name!==id;
+      const link=document.querySelector('.nav [href="#'+name+'"]');
+      if(id===name) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
+    }
+  }
+  if(focus&&properties.includes(location.hash.slice(1))){
+    panel(id).focus({preventScroll:true});
+    $(id).scrollIntoView({block:'start'});
+  }
+}
+window.addEventListener('hashchange',()=>navigate(true));
+document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',()=>{if(location.hash===a.hash)navigate(true)}));
+document.querySelector('.skip').addEventListener('click',e=>{e.preventDefault();$('overview').focus();$('overview').scrollIntoView()});
+navigate(Boolean(location.hash));
+const cop=n=>new Intl.NumberFormat('es-CO').format(n)+' COP';
+const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const products=[
+  {name:'Combo familiar',price:54000,cost:31800,available:'yes',desc:'Pollo entero, papas criollas, arepas y ají de la casa.'},
+  {name:'Medio pollo asado',price:27000,cost:15400,available:'yes',desc:'Medio pollo con papas y arepa.'},
+  {name:'Papas criollas',price:8500,cost:3800,available:'no',desc:'Porción para compartir con sal y limón.'}
+];
+const silhouettes=[
+ '<path d="M87 96V70c0-7 5-11 11-11h78c12 0 18 5 18 11v26z"/><path d="M202 70h38l-3 27h-31zM208 70l-2-20m14 20V47m12 23 4-19M99 72h75"/>',
+ '<path d="M90 91c8-21 35-40 59-40 23 0 42 15 52 39zM130 76c13-8 29-11 43-8M206 90c6-13 20-15 36-7"/>',
+ '<path d="M95 70h130l-16 29h-98zM114 69l9-20 20 5 12-13 22 12 16-9 16 25M130 83h60"/>'
+];
+let mode='cards', editing=0;
+function catalog(){
+  $('catalog').className=mode;
+  $('catalog').innerHTML=products.map((p,i)=>'<article class="product"><svg aria-hidden="true" focusable="false" viewBox="0 0 320 132" width="320" height="132"><g fill="none" stroke="var(--brand)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="160" cy="103" rx="112" ry="15"/>'+silhouettes[i]+'</g></svg><div class="productData"><h3>'+p.name+'</h3><dl class="money"><div><dt>Precio</dt><dd>'+cop(p.price)+'</dd></div><div><dt>Costo</dt><dd>'+cop(p.cost)+'</dd></div></dl><p class="status">'+(p.available==='yes'?'Disponible':'No disponible')+'</p><button data-edit="'+i+'" aria-label="Editar '+p.name+'">Editar</button><p class="desc">'+escapeHTML(p.desc)+'</p></div></article>').join('');
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{
+  mode=b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  catalog();
+}));
+$('catalog').addEventListener('click',e=>{
+  const b=e.target.closest('[data-edit]');if(!b)return;
+  editing=Number(b.dataset.edit);
+  const product=products[editing];
+  $('edit-title').textContent='Editar '+product.name;
+  for(const k of ['price','cost','available','desc']) $('editor').elements.namedItem(k).value=product[k];
+  $('edit').showModal();
+  $('editor').elements.namedItem('price').focus();
+});
+$('edit-close').onclick=()=>$('edit').close();
+$('edit').addEventListener('close',()=>document.querySelector('[data-edit="'+editing+'"]').focus());
+$('editor').addEventListener('submit',e=>{
+  e.preventDefault();
+  const f=new FormData(e.target);
+  Object.assign(products[editing],{price:Number(f.get('price')),cost:Number(f.get('cost')),available:f.get('available'),desc:f.get('desc')});
+  catalog();$('edit').close();
+  $('p-notice').textContent='Cambios guardados en la maqueta. No se modificó ningún pedido anterior.';
+});
+catalog();
+const reportTitles={sales:'Ventas',profits:'Rentabilidad',products:'Productos',cancels:'Cancelaciones'};
+const weeks=['8–14 junio 2026','1–7 junio 2026','25–31 mayo 2026'];
+const figures={
+ all:[
+  [1242000,1100000,738000,504000,14,12,9,2,18000],
+  [1128000,1080000,690000,438000,12,11,7,3,24000],
+  [980000,932000,610000,370000,10,9,6,1,8000]
+ ],
+ combo:[
+  [756000,700000,445200,310800,14,0,0,1,10000],
+  [648000,590000,381600,266400,12,0,0,2,17000],
+  [540000,510000,318000,222000,10,0,0,1,8000]
+ ]
+};
+const slots=['11:00','12:00','13:00','14:00'];
+const days=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+const demand=[
+ [[0,0,0,0,1,1,1],[1,1,1,2,3,4,4],[0,0,1,1,1,2,3],[0,0,0,0,1,2,1]],
+ [[0,0,0,0,1,1,0],[1,1,1,1,2,4,3],[0,0,1,0,1,2,3],[0,0,0,0,1,2,1]]
+];
+let week=0,segment='all',report='sales';
+function comparison(name,a,b,format,scale=Math.max(a,b,1)){
+  return '<div class="bars"><h4>'+name+'</h4>'+[a,b].map((v,i)=>'<div class="bar '+(i?'prior':'')+'"><div class="barline"><span>'+(i?'Semana anterior':'Semana actual')+'</span><strong>'+format(v)+'</strong></div><div class="track" aria-hidden="true"><span class="fill" style="width:'+(100*v/scale)+'%"></span></div></div>').join('')+'</div>';
+}
+function reportMarkup(key,detail){return '<article class="report" id="report-'+key+'"><h3>'+reportTitles[key]+'</h3>'+detail+'</article>'}
+function stats(){
+  const [a,b]=figures[segment].slice(week,week+2);
+  $('period-copy').textContent='Ejemplo · Actual: '+weeks[week]+' · Anterior: '+weeks[week+1]+' · Hora de Colombia · '+(segment==='all'?'Todos los productos':'Combo familiar');
+  const units=n=>n+' uds.';
+  const count=n=>n+(n===1?' pedido':' pedidos');
+  const common=Math.max(a[0],a[1],b[0],b[1]);
+  const heat=demand[week].map(row=>row.map(n=>segment==='all'?n:Math.floor(n/2)));
+  const map='<figure><figcaption><strong>Demanda por día y hora</strong><br>Unidades vendidas en pedidos completados · semana actual, franjas de almuerzo · 0 / 1–2 / 3 o más uds.</figcaption><table class="heat" aria-label="Unidades vendidas por día y hora"><thead><tr><th scope="col">Hora</th>'+days.map(day=>'<th scope="col">'+day+'</th>').join('')+'</tr></thead><tbody>'+heat.map((row,i)=>'<tr><th scope="row">'+slots[i]+'</th>'+row.map(n=>'<td class="'+(n>=3?'high':n>=1?'mid':'none')+'">'+n+'</td>').join('')+'</tr>').join('')+'</tbody></table></figure>';
+  const rank=(segment==='all'?[0,1,2]:[0]).map((i)=>'<li><span>'+products[i].name+' <strong>'+units(a[4+i])+'</strong></span></li>').join('');
+  $('reports').innerHTML=
+    reportMarkup('sales','<p>Ventas completadas: importe de pedidos finalizados, por fecha de cierre. Pagos recibidos: cobros registrados, por fecha de pago; pueden corresponder a pedidos de otro período. No se suman.</p><div class="comparisons">'+comparison('Ventas completadas',a[0],b[0],cop,common)+comparison('Pagos recibidos',a[1],b[1],cop,common)+'</div>')+
+    reportMarkup('profits','<p>Utilidad estimada: ventas completadas menos costo histórico de esos pedidos. No equivale al flujo de caja.</p><div class="comparisons">'+comparison('Utilidad estimada',a[3],b[3],cop)+comparison('Costo histórico',a[2],b[2],cop)+'</div>')+
+    reportMarkup('products','<div class="comparisons"><div><h4>Más vendidos · semana actual</h4><ol class="ranking">'+rank+'</ol></div>'+map+'</div>')+
+    reportMarkup('cancels','<p>Por fecha de cancelación. El costo incurrido se muestra por separado: no es un pago recibido ni una venta completada.</p><div class="comparisons">'+comparison('Pedidos cancelados',a[7],b[7],count)+comparison('Costo incurrido',a[8],b[8],cop)+'</div>');
+  selectReport();
+}
+function selectReport(){
+  for(const key of Object.keys(reportTitles)){
+    $('report-'+key).hidden=kind!=='folio'&&report!==key;
+  }
+  document.querySelectorAll('[data-report]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.report===report)));
+}
+document.querySelectorAll('[data-report]').forEach(b=>b.addEventListener('click',()=>{report=b.dataset.report;selectReport()}));
+$('stats-filter').addEventListener('submit',e=>{
+  e.preventDefault();week=Number($('period').value);segment=$('segment').value;
+  stats();if(states.s==='ready')$('s-notice').textContent='Filtros aplicados a las cifras de ejemplo.';
+});
+stats();
+
+const orders=[
+ [324,'14 jun. 2026','Completado',54000,31800,'Combo familiar'],
+ [323,'14 jun. 2026','Cancelado',27000,15400,'Medio pollo asado'],
+ [322,'14 jun. 2026','Enviado',54000,31800,'Combo familiar'],
+ [321,'14 jun. 2026','En proceso',27000,15400,'Medio pollo asado'],
+ [320,'14 jun. 2026','En espera',27000,15400,'Medio pollo asado'],
+ [319,'14 jun. 2026','Borrador',8500,3800,'Papas criollas'],
+ [318,'13 jun. 2026','Completado',54000,31800,'Combo familiar'],
+ [317,'13 jun. 2026','Completado',27000,15400,'Medio pollo asado'],
+ [316,'12 jun. 2026','Cancelado',54000,31800,'Combo familiar'],
+ [315,'12 jun. 2026','Completado',27000,15400,'Medio pollo asado']
+];
+const activeStates=['Enviado','En proceso','En espera'];
+const chunk=3;
+let query='',currentPage=1,openOrder=null;
+function matches(){
+  return orders.filter(o=>String(o[0]).includes(query)&&(
+    ((o[2]==='Completado'||o[2]==='Cancelado')&&($('terminal').value==='both'||$('terminal').value===o[2]))||
+    ($('active').checked&&activeStates.includes(o[2]))||($('draft').checked&&o[2]==='Borrador')
+  ));
+}
+function renderHistory(){
+  const list=matches(), pages=Math.max(1,Math.ceil(list.length/chunk));
+  currentPage=Math.min(currentPage,pages);
+  $('h-count').textContent=list.length?list.length+' pedidos de ejemplo · del más reciente al más antiguo.':'No hay coincidencias'+(query?' para «'+query+'»':' con estos estados')+'. Restablece los filtros para ampliar la búsqueda.';
+  $('page').textContent=list.length?'Página '+currentPage+' de '+pages:'Sin páginas';
+  $('prev').disabled=currentPage<=1;
+  $('next').disabled=currentPage>=pages;
+  $('hx').disabled=!list.length||states.h!=='ready';
+  $('orders').innerHTML=list.slice((currentPage-1)*chunk,currentPage*chunk).map(o=>'<li><div class="order"><strong>Pedido #'+o[0]+'</strong><span>'+o[1]+'</span><span class="status">'+o[2]+'</span><button aria-controls="'+(kind==='desk'?'inspector':'detail-'+o[0])+'" aria-expanded="false" data-detail="'+o[0]+'" aria-label="Ver detalle privado del pedido '+o[0]+'">Ver detalle</button></div><div id="detail-'+o[0]+'" class="private" hidden></div></li>').join('');
+  $('inspector').hidden=true;
+  openOrder=null;
+}
+function closePrivate(restore){
+  if(openOrder===null)return;
+  const b=document.querySelector('[data-detail="'+openOrder+'"]');
+  if(b){
+    b.setAttribute('aria-expanded','false');
+    const box=$(b.getAttribute('aria-controls'));box.hidden=true;box.replaceChildren();
+    if(restore)b.focus();
+  }
+  openOrder=null;
+}
+$('orders').addEventListener('click',e=>{
+  const b=e.target.closest('[data-detail]');if(!b)return;
+  const id=Number(b.dataset.detail), wasOpen=openOrder===id;
+  closePrivate(false);if(wasOpen)return;
+  const o=orders.find(row=>row[0]===id);
+  const box=$(b.getAttribute('aria-controls'));
+  box.innerHTML='<h3 tabindex="-1">Detalle privado · #'+id+'</h3><p>Vista bajo demanda. En la aplicación requiere autorización; no se incluyeron datos personales en esta maqueta.</p><p>'+o[5]+' · '+o[2]+'<br>Precio registrado: '+cop(o[3])+'<br>Costo registrado: '+cop(o[4])+'</p><button type="button">Cerrar detalle</button>';
+  box.querySelector('button').onclick=()=>closePrivate(true);
+  openOrder=id;b.setAttribute('aria-expanded','true');box.hidden=false;box.querySelector('h3').focus();
+});
+$('overview').addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&e.target.closest('.private,#inspector')) closePrivate(true);
+});
+$('history-filter').onsubmit=e=>{e.preventDefault();query=$('query').value.trim();currentPage=1;renderHistory()};
+$('history-filter').onreset=()=>{queueMicrotask(()=>{query='';currentPage=1;renderHistory()})};
+for(const id of ['active','draft','terminal'])$(id).onchange=()=>{currentPage=1;renderHistory()};
+function turn(delta,b){
+  currentPage+=delta;renderHistory();
+  if(b.disabled)$(delta<0?'next':'prev').focus();
+}
+$('prev').onclick=()=>turn(-1,$('prev'));
+$('next').onclick=()=>turn(1,$('next'));
+function download(name,rows){
+  const csv=rows.map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download=name;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('hx').onclick=()=>{
+  download('historial-ilustrativo-sin-datos-personales.csv',[['origen','pedido','fecha','estado','precio_registrado_COP'],...matches().map(o=>['ilustrativo',...o.slice(0,4)])]);
+  $('h-notice').textContent='CSV ilustrativo generado sin datos personales.';
+};
+$('sx').onclick=()=>{
+  const f=figures[segment];
+  download('estadisticas-ilustrativas.csv',[['origen','zona_horaria','producto','semana','ventas_completadas_COP','pagos_recibidos_COP','costo_historico_COP','utilidad_estimada_COP','combo_familiar_unidades','medio_pollo_unidades','papas_unidades','cancelados_pedidos','costo_incurrido_COP'],...f.slice(week,week+2).map((r,i)=>['ilustrativo','Colombia',segment==='all'?'Todos':'Combo familiar',weeks[week+i],...r])]);
+  $('s-notice').textContent='CSV de indicadores ilustrativos generado con los filtros aplicados. El mapa horario se consulta en pantalla.';
+};
+const labels={p:'catálogo',s:'informe',h:'historial'};
+const states={p:'ready',s:'ready',h:'ready'};
+const empty={
+ p:'Aún no hay productos. Cuando se incorporen al catálogo aparecerán aquí.',
+ s:'No hay registros para el período seleccionado. Cambia la semana o el producto.',
+ h:'No hay pedidos registrados. Los completados y cancelados aparecerán aquí.'
+};
+function setDemo(key,value){
+  states[key]=value;$(key+'-data').hidden=value!=='ready';
+  $(key+'-data').setAttribute('aria-busy',String(value==='loading'));
+  $(key+'-notice').textContent={
+    ready:'Vista de ejemplo restaurada.',
+    loading:'Cargando '+labels[key]+'…',
+    empty:empty[key],
+    error:'No se pudo cargar el '+labels[key]+'. No se guardaron cambios. Puedes reintentar.'
+  }[value];
+  const demo=document.querySelector('[data-demo="'+key+'"]');
+  demo.querySelector('select').value=value;
+  demo.querySelector('button').textContent=value==='error'?'Reintentar carga':'Restaurar vista';
+  demo.querySelector('button').hidden=value==='ready';
+  if(key==='s')$('sx').disabled=value!=='ready';
+  if(key==='h'){closePrivate(false);renderHistory()}
+}
+document.querySelectorAll('[data-demo]').forEach(host=>{
+  const key=host.dataset.demo;
+  host.innerHTML='<details class="demo"><summary>Previsualizar estados del '+labels[key]+'</summary><div class="tools"><label>Estado de la maqueta<select><option value="ready">Contenido disponible</option><option value="loading">Cargando</option><option value="empty">Sin registros</option><option value="error">Error de carga</option></select></label><button type="button" hidden>Restaurar vista</button></div></details>';
+  const input=host.querySelector('select');
+  input.onchange=()=>setDemo(key,input.value);
+  host.querySelector('button').onclick=()=>{setDemo(key,'ready');input.focus()};
+});
+renderHistory();
+
+</script>
+</body></html>

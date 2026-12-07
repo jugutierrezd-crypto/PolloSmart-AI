@@ -7,7 +7,7 @@ from uuid import uuid4
 from app.agents.customer.provider import load_skills, validate_intent
 from app.services.customer_orders import checkout_details
 from app.telegram_bot.messages import (HELP, PROMPTS, Reply, cart_text, confirmation_text, cop, greeting,
-                                       order_text)
+                                       order_text, summary_text)
 from app.tools.customer_tools import CustomerTools
 
 FIELDS = ('name', 'phone', 'address', 'notes', 'payment')
@@ -55,9 +55,11 @@ def product_matches(query, products):
 
 
 class CustomerConversation:
-    def __init__(self, orders, provider=None):
+    def __init__(self, orders, provider=None, transfer_info=None):
         self.orders = orders
         self.provider = provider
+        # Bank details come only from configuration; never invented or stored in code.
+        self.transfer_info = ' '.join(transfer_info.split())[:300] or None if isinstance(transfer_info, str) else None
         self.skills = load_skills()
 
     def skill(self, name):
@@ -117,12 +119,21 @@ class CustomerConversation:
             return self.edit(tools, session, 'remove', product_id)
         return self.edit(tools, session, 'set', product_id, quantity)
 
-    def prompt(self, field):
+    def prompt(self, field, back=False):
         message = {'name': self.skill('datos'), 'address': self.skill('domicilio'), **PROMPTS}[field]
         if field == 'payment':
-            return Reply(message, (('💵 Efectivo', 'payment:efectivo'), ('🏦 Transferencia', 'payment:transferencia'),
-                                   STOP), (2,))
+            return Reply(message, (('💵 Pagar en efectivo', 'payment:efectivo'),
+                                   ('🏦 Pagar por transferencia', 'payment:transferencia'),
+                                   ('↩️ Volver al resumen', 'review:0') if back else STOP))
         return Reply(message, (STOP,))
+
+    def review(self, session):
+        checkout = session['checkout']
+        checkout.pop('repay', None)
+        cart = checkout['cart']
+        return Reply(summary_text(cart, *checkout['fields']),
+                     (('✅ Confirmar pedido', f"confirm:{cart['id']}:{checkout['key']}"),
+                      ('✏️ Cambiar', 'change:0'), ('❌ Cancelar', 'stop:0')), (1, 2))
 
     def checkout(self, tools, session, order_id=None):
         cart = tools.cart()
@@ -136,6 +147,9 @@ class CustomerConversation:
         fields = checkout['fields']
         index = len(fields)
         if index == len(FIELDS):
+            if checkout.get('repay'):  # Changing only the payment method from the summary.
+                fields[4] = checkout_details(*DEFAULTS[:4], normalized(value))[4]
+                return self.review(session)
             return Reply('Revisá el resumen y usá el botón «Confirmar pedido», o /carrito para modificarlo.')
         if index == 3 and normalized(value) in ('sin observaciones', 'ninguna', 'no'):
             value = ''
@@ -146,13 +160,7 @@ class CustomerConversation:
         fields.append(validated[index])
         if len(fields) < len(FIELDS):
             return self.prompt(FIELDS[len(fields)])
-        name, phone, address, notes, payment = fields
-        cart = checkout['cart']
-        return Reply(f'📋 Revisá tu pedido\n\n{cart_text(cart)}\n\nNombre: {name}\nTeléfono: {phone}\nDirección: {address}'
-                     f'\nObservaciones: {notes or "Sin observaciones"}\nMétodo de pago: {payment} '
-                     '(pago pendiente)\n\nConfirmá solo si todos los datos son correctos.',
-                     (('Confirmar pedido', f"confirm:{cart['id']}:{checkout['key']}"),
-                      ('✏️ Modificar carrito', 'cart:0'), STOP), (1, 2))
+        return self.review(session)
 
     def edit(self, tools, session, mode, product_id, quantity=0):
         if not 1 <= quantity <= 99 and mode != 'remove':
@@ -226,10 +234,21 @@ class CustomerConversation:
                 session.pop('checkout', None)
             else:
                 order = tools.confirm_order(order_id, key)
-            return Reply(confirmation_text(order_id, order['status']))
+            return Reply(confirmation_text(order, self.transfer_info))
+        checkout = session.get('checkout', {})
+        ready = len(checkout.get('fields', [])) == len(FIELDS)
         if match := re.fullmatch(r'payment:(efectivo|transferencia)', data):
-            if len(session.get('checkout', {}).get('fields', [])) == 4:
+            if len(checkout.get('fields', [])) == 4 or (ready and checkout.get('repay')):
                 return self.collect(session, match[1])
+        if data in ('change:0', 'repay:0', 'review:0') and ready:
+            if data == 'review:0':
+                return self.review(session)
+            if data == 'repay:0':
+                checkout['repay'] = True
+                return self.prompt('payment', back=True)
+            return Reply('✏️ ¿Qué querés cambiar?', (('💳 Método de pago', 'repay:0'), ('🛒 Productos', 'cart:0'),
+                                                     ('📝 Datos de entrega', f"checkout:{checkout['cart']['id']}"),
+                                                     ('↩️ Volver al resumen', 'review:0')), (2, 1, 1))
         if match := re.fullmatch(r'add:([0-9]{1,19}):([0-9]{1,2})', data):
             if any(p['id'] == int(match[1]) for p in tools.products()):
                 return self.edit(tools, session, 'add', int(match[1]), int(match[2]))

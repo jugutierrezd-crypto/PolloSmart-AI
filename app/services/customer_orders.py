@@ -21,7 +21,8 @@ def summary(db, order):
     items = order_rows(db, '''SELECT p.name, i.product_id, i.quantity, i.unit_price
                               FROM order_items i JOIN products p ON p.id = i.product_id
                               WHERE order_id = ? ORDER BY i.id''', order['id'])
-    result = {k: order[k] for k in ('id', 'status', 'subtotal', 'delivery_fee', 'discount', 'payment_status')}
+    result = {k: order[k] for k in ('id', 'status', 'subtotal', 'delivery_fee', 'discount', 'payment_status',
+                                    'payment_method')}
     result['total'] = max(0, result['subtotal'] + result['delivery_fee'] - result['discount'])
     result['items'] = items
     result['cancellation_pending'] = db.execute('''SELECT 1 FROM cancellation_requests

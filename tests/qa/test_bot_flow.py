@@ -39,7 +39,7 @@ def test_checkout_asks_each_field_in_order(env):
     assert '¿Cuál es la dirección' in chat.say('3011234567').text
     assert 'observación' in chat.say('Calle 7 # 88').text
     payment = chat.say('sin observaciones')
-    assert ('💵 Efectivo', 'payment:efectivo') in payment.buttons
+    assert ('💵 Pagar en efectivo', 'payment:efectivo') in payment.buttons
 
 
 def test_summary_shows_details_and_pending_payment(env):
@@ -47,7 +47,7 @@ def test_summary_shows_details_and_pending_payment(env):
     chat.say('1 pollo entero')
     summary = chat.checkout(name='Beatriz', payment='transferencia').text
     for expected in ('Nombre: Beatriz', 'Teléfono: 3011234567', 'Dirección: Calle 7 # 88',
-                     'Observaciones: Sin observaciones', 'transferencia (pago pendiente)', 'Total: 44.000 COP'):
+                     'Observaciones: Sin observaciones', 'Transferencia: te damos los datos', 'TOTAL A PAGAR: 44.000 COP'):
         assert expected in summary
 
 

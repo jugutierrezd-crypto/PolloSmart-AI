@@ -34,8 +34,8 @@ def preview(chatbot, session, *, sender=123, name='Ana', payment='efectivo'):
     for field in (name, '+57 3011234567', 'Calle 7 # 88', 'Sin observaciones'):
         assert not talk(field).text.startswith('Ingresá')
     result = send(chatbot, session, sender=sender, callback='payment:' + payment)
-    assert result.buttons[0][0] == 'Confirmar pedido' and result.buttons[1:] == (
-        ('✏️ Modificar carrito', 'cart:0'), ('❌ Cancelar compra', 'stop:0'))
+    assert result.buttons[0][0] == '✅ Confirmar pedido' and result.buttons[1:] == (
+        ('✏️ Cambiar', 'change:0'), ('❌ Cancelar', 'stop:0'))
     return result
 
 
@@ -100,7 +100,7 @@ def test_validation_and_no_order_without_explicit_confirmation(bot):
     send(chatbot, state, 'sin observaciones')
     assert 'efectivo o transferencia' in send(chatbot, state, 'tarjeta').text
     summary = send(chatbot, state, 'transferencia')
-    assert 'Método de pago: transferencia (pago pendiente)' in summary.text
+    assert 'Pago: 🏦 Transferencia: te damos los datos y enviás el comprobante.' in summary.text
     assert '83.000 COP' in summary.text
     send(chatbot, state, 'sí')
     assert service.get_order(1)['status'] == 'BORRADOR'
@@ -113,7 +113,10 @@ def test_confirmation_duplicate_and_restart(bot):
     state = {}
     summary = preview(chatbot, state, payment='transferencia')
     key = summary.buttons[0][1]
-    expected = '✅ ¡Listo! Recibimos tu pedido #1.\nEstado: ⏳ En espera. Te avisamos cuando cambie.'
+    expected = ('✅ ¡Listo! Recibimos tu pedido #1.\nEstado: ⏳ En espera. Te avisamos cuando cambie.\n'
+                '🏦 Total a transferir: 83.000 COP.\nEl restaurante te va a enviar los datos para transferir. '
+                'Guardá el comprobante para enviarlo.\nTu pedido queda registrado; el pago se confirma cuando '
+                'el restaurante lo reciba.')
     assert send(chatbot, state, callback=key).text == expected
     restarted = CustomerConversation(CustomerOrders(Restaurant(service.path), 9500))
     assert send(restarted, {}, callback=key).text == expected

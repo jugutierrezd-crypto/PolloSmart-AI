@@ -19,8 +19,14 @@ HELP = ('ℹ️ Así podés usar el bot:\n'
 PROMPTS = {
     'phone': '¿Cuál es tu número de teléfono?',
     'notes': '¿Querés agregar alguna observación? Escribí «sin observaciones» si no tenés ninguna.',
-    'payment': '¿Cómo preferís pagar? No se registrará ningún pago al confirmar.',
 }
+PAYMENT_NOTE = 'Tu pedido queda registrado; el pago se confirma cuando el restaurante lo reciba.'
+PAYMENT_METHODS = {
+    'efectivo': '💵 Efectivo: pagás al recibir.',
+    'transferencia': '🏦 Transferencia: te damos los datos y enviás el comprobante.',
+}
+PROMPTS['payment'] = '💳 ¿Cómo querés pagar?\n' + '\n'.join(PAYMENT_METHODS.values()) + f'\n\n{PAYMENT_NOTE}'
+TRANSFER_GENERIC = 'El restaurante te va a enviar los datos para transferir. Guardá el comprobante para enviarlo.'
 STATUS = {
     'BORRADOR': '📝 Sin confirmar',
     'EN_ESPERA': '⏳ En espera',
@@ -59,6 +65,27 @@ def order_text(order):
     return f"Pedido #{order['id']} · {status_label(order['status'])} · {cop(order['total'])}{pending}"
 
 
-def confirmation_text(order_id, status):
-    return (f"✅ ¡Listo! Recibimos tu pedido #{order_id}.\n"
-            f"Estado: {status_label(status)}. Te avisamos cuando cambie.")
+def summary_text(cart, name, phone, address, notes, payment):
+    lines = [f"📋 Revisá tu pedido #{cart['id']} antes de confirmar", '']
+    lines.extend(f"• {i['quantity']} × {i['name'][:80]} ({cop(i['unit_price'])} c/u)" for i in cart['items'])
+    lines += ['', f"Subtotal: {cop(cart['subtotal'])}", f"Domicilio: {cop(cart['delivery_fee'])}",
+              f"Descuento: {cop(cart['discount'])}", f"💰 TOTAL A PAGAR: {cop(cart['total'])}", '',
+              f'Nombre: {name}', f'Teléfono: {phone}', f'Dirección: {address}',
+              f'Observaciones: {notes or "Sin observaciones"}', f'Pago: {PAYMENT_METHODS[payment]}', '',
+              PAYMENT_NOTE, 'Confirmá solo si todo está bien.']
+    return '\n'.join(lines)
+
+
+def confirmation_text(order, transfer_info=None):
+    lines = [f"✅ ¡Listo! Recibimos tu pedido #{order['id']}.",
+             f"Estado: {status_label(order['status'])}. Te avisamos cuando cambie."]
+    payment = order.get('payment_method')
+    if payment == 'efectivo':
+        lines.append(f"💵 Pagás {cop(order['total'])} en efectivo al recibir.")
+    elif payment == 'transferencia':
+        lines.append(f"🏦 Total a transferir: {cop(order['total'])}.")
+        lines.append(f'Datos para transferir: {transfer_info}\nDespués enviá el comprobante al restaurante.'
+                     if transfer_info else TRANSFER_GENERIC)
+    if payment in PAYMENT_METHODS:
+        lines.append(PAYMENT_NOTE)
+    return '\n'.join(lines)

@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
@@ -220,6 +221,102 @@ def test_attention_queue_is_bounded_and_links_to_filtered_orders(monkeypatch, tm
         f'open-{n}' for n in [*expected, fresh]]
     assert not any('reservad' in element.value or '3005550000' in element.value for element in app.text)
     assert db.read_bytes() == before
+
+
+@pytest.mark.parametrize('automatic', [False, True], ids=['manual', 'fragment'])
+def test_attention_queue_resets_stale_page(monkeypatch, tmp_path, automatic):
+    db = tmp_path / 'stale-attention.sqlite3'
+    initialize(db)
+    service = Restaurant(db)
+    customer = service.register_customer('Cliente sintético', 123, '3005550000', 'Dirección sintética')
+
+    def confirm(key):
+        number = service.create_order(customer, 'Dirección sintética', key)
+        service.add_product(number, 1, 1)
+        service.confirm_order(number)
+        return number
+
+    waiting = [confirm(f'waiting-{i}') for i in range(13)]
+    with transaction(db) as connection:
+        connection.execute("UPDATE order_history SET changed_at = '2025-01-10 17:00:00' "
+                           "WHERE new_status = 'EN_ESPERA'")
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2025, 1, 10, 18, tzinfo=UTC).astimezone(tz)
+
+    from dashboard.views import orders
+
+    monkeypatch.setattr(orders, 'datetime', FixedDateTime)
+    monkeypatch.setenv('POLLOSMART_DB', str(db))
+    monkeypatch.setenv('POLLOSMART_ADMIN_PASSWORD_HASH', make_password_hash(PASSWORD))
+    if automatic:
+        fragment = st.fragment
+
+        def with_tick(*, run_every):
+            def decorate(render):
+                @fragment(run_every=run_every)
+                def region():
+                    # Trigger a real fragment-only rerun without waiting for the timer.
+                    st.button('Tick de prueba')
+                    render()
+
+                return region
+
+            return decorate
+
+        monkeypatch.setattr(st, 'fragment', with_tick)
+    else:
+        monkeypatch.delattr(st, 'fragment')
+    app = AppTest.from_file(str(MAIN), default_timeout=10).run()
+    app.text_input[0].set_value(PASSWORD)
+    app.button[0].click().run()
+    app.sidebar.radio(key='navigation').set_value('Pedidos').run()
+    app.text_input(key='Pedidos-search').set_value('Cliente sintético').run()
+    scope = 'Requieren atención'
+    app.radio(key='Pedidos-scope').set_value(scope).run()
+    page = f'{scope}-position'
+    app.number_input(key=page).set_value(2).run()
+    app.radio(key='Pedidos-scope').set_value('Pedidos').run()
+    assert app.text_input(key='Pedidos-search').value == 'Cliente sintético'
+    app.radio(key='Pedidos-scope').set_value(scope).run()
+
+    def visible():
+        assert not app.exception and not app.error
+        return [b.label for b in app.button if b.key and b.key.startswith('open-')]
+
+    assert app.number_input(key=page).value == 2
+    assert visible() == [f'Ver #{waiting[-1]} · Umbral de espera alcanzado']
+    assert 'Página 2 · 13 en la cola de atención' in [c.value for c in app.caption]
+    for number in waiting[-2:]:
+        service.update_status(number, 'EN_PROCESO', actor='administrador')
+    pending = confirm('new-priority')
+    service.update_status(pending, 'EN_PROCESO', actor='administrador')
+    CustomerOrders(service, 0).cancel(123, pending, 'Motivo sintético')
+
+    refresh = 'Tick de prueba' if automatic else 'Actualizar listado'
+    before = db.read_bytes()
+    next(button for button in app.button if button.label == refresh).click().run()
+    assert visible() == [f'Ver #{pending} · Solicitud de cancelación pendiente',
+                         *(f'Ver #{number} · Umbral de espera alcanzado' for number in waiting[:-2])]
+    assert app.number_input(key=page).value == 1
+    captions = [c.value for c in app.caption]
+    empty = 'No hay pedidos en esta página de la cola de atención.'
+    assert 'Página 1 · 12 en la cola de atención' in captions
+    assert empty not in captions and 'Hay más pedidos en la página siguiente.' not in captions
+    assert db.read_bytes() == before
+
+    for number in waiting[:-2]:
+        service.update_status(number, 'EN_PROCESO', actor='administrador')
+    service.resolve_cancellation_request(pending, approve=False)
+    before = db.read_bytes()
+    app.number_input(key=page).set_value(99).run()
+    assert visible() == [] and app.number_input(key=page).value == 1
+    assert {'Página 1 · 0 en la cola de atención', empty} <= {c.value for c in app.caption}
+    assert db.read_bytes() == before
+    app.radio(key='Pedidos-scope').set_value('Pedidos').run()
+    assert app.text_input(key='Pedidos-search').value == 'Cliente sintético'
 
 
 def test_telegram_checkout_is_visible_with_local_date_and_search(tmp_path):

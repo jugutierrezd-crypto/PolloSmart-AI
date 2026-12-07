@@ -265,12 +265,21 @@ def _listing_card_data(row):
 def _attention_listing(path, expiry):
     st.caption('Todas las fechas · Solicitudes de cancelación pendientes primero, luego pedidos en espera por antigüedad.')
     st.button('Actualizar listado')
-    number = st.number_input('Página', min_value=1, step=1, key=f'{ATTENTION_VIEW}-position')
+    position = f'{ATTENTION_VIEW}-position'
 
     def listing():
+        number = st.session_state.get(position, 1)
         offset = (number - 1) * ATTENTION_PAGE_SIZE
-        rows, total = attention_orders(path, datetime.now(BOGOTA), waiting_threshold(),
-                                       size=ATTENTION_PAGE_SIZE, offset=offset)
+        now, threshold = datetime.now(BOGOTA), waiting_threshold()
+        rows, total = attention_orders(path, now, threshold, size=ATTENTION_PAGE_SIZE, offset=offset)
+        if offset and offset >= total:
+            # Reset before rendering the widget, including on a fragment-only refresh.
+            # Read page one so the newest snapshot starts with the highest priorities.
+            number, offset = 1, 0
+            st.session_state[position] = number
+            if total:
+                rows, total = attention_orders(path, now, threshold, size=ATTENTION_PAGE_SIZE)
+        st.number_input('Página', min_value=1, step=1, key=position)
         st.caption(f'Página {number} · {total} en la cola de atención')
         for row in rows:
             order_id = row['id']

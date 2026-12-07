@@ -58,6 +58,11 @@ class CustomerOrders:
         return [{k: p[k] for k in ('id', 'name', 'description', 'category', 'price')}
                 for p in self.restaurant.available_products()]
 
+    def sold_out(self):
+        """Products hidden from the menu, so the bot can explain instead of saying it does not know them."""
+        with transaction(self.restaurant.path, write=False) as db:
+            return [dict(row) for row in db.execute('SELECT id, name FROM products WHERE available = 0 ORDER BY id')]
+
     def draft(self, telegram_id, *, create=False):
         with transaction(self.restaurant.path, write=create) as db:
             row = db.execute('''SELECT o.* FROM orders o JOIN customers c ON c.id = o.customer_id

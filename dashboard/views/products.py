@@ -27,10 +27,21 @@ def _product_label(record):
 
 
 def _availability(record):
-    return 'Disponible' if record['available'] else 'No disponible'
+    return 'Disponible' if record['available'] else 'Agotado · no aparece en el bot'
 
 
-def _cards(records, *, paired):
+def _toggle_stock(catalog, record, label):
+    try:
+        catalog.update_product(record['id'], available=not record['available'])
+    except (ValueError, sqlite3.Error):
+        st.session_state.catalog_error = 'No se pudo cambiar la disponibilidad. Podés volver a intentarlo.'
+    else:
+        st.session_state.catalog_notice = (
+            f'{label} volvió a la carta del bot.' if not record['available']
+            else f'{label} quedó agotado: el bot deja de ofrecerlo y lo explica si lo piden.')
+
+
+def _cards(catalog, records, *, paired):
     columns = iter(())
     for index, record in enumerate(records):
         if paired and index % 2 == 0:
@@ -47,6 +58,8 @@ def _cards(records, *, paired):
             label = _product_label(record).replace('\\', '\\\\').replace('!', '\\!').replace('[', '\\[')
             st.button(f'Editar {label}', key=f"catalog-edit-{record['id']}",
                       on_click=_select_product, args=(record['id'],))
+            st.button(('✅ Volver a ofrecer ' if not record['available'] else '🚫 Marcar agotado ') + label,
+                      key=f"catalog-stock-{record['id']}", on_click=_toggle_stock, args=(catalog, record, label))
 
 
 def _compact_list(records):
@@ -109,6 +122,8 @@ def products(path):
         st.button('Reintentar carga')  # Clicking reruns the catalog query.
         return
 
+    if error := st.session_state.pop('catalog_error', None):
+        st.error(error)
     if notice := st.session_state.pop('catalog_notice', None):
         st.success(notice)
     if not records:
@@ -126,7 +141,7 @@ def products(path):
     with catalog_panel:
         if records:
             if mode == _VISUAL:
-                _cards(records, paired=not contextual)
+                _cards(catalog, records, paired=not contextual)
             else:
                 _compact_list(records)
 

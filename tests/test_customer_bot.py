@@ -164,7 +164,7 @@ def test_reenabled_product_is_selectable_without_rewriting_historical_order(bot)
     catalog.update_product(product_id, available=False)
     add = f'add:{product_id}:1'
     assert add not in dict(send(chatbot, state, callback='cat:0:0').buttons).values()
-    assert send(chatbot, state, callback=add).text == 'Ese producto ya no está disponible.'
+    assert send(chatbot, state, callback=add).text.startswith('😔 Por ahora se nos agotó ')
     assert (service.get_order(1), service.history(1)) == saved
     customer = CustomerTools(chatbot.orders, 123)
     assert customer.cart() is None

@@ -163,7 +163,7 @@ def test_visual_catalog_shows_sqlite_products_and_explicit_status(catalog_db):
     assert mode.value == 'Catálogo visual'
     assert mode.options == ['Catálogo visual', 'Lista compacta']
     assert not app.dataframe
-    assert {item.value for item in app.text} >= {'Disponible', 'No disponible', 'Ficha visible'}
+    assert {item.value for item in app.text} >= {'Disponible', 'Agotado · no aparece en el bot', 'Ficha visible'}
     assert any('Sin imagen' in item.value for item in app.caption)
     assert any('pedidos futuros' in item.value and 'precio y costo' in item.value for item in app.info)
     assert [button.label for button in app.button if button.label.startswith('Editar ')] == [
@@ -283,10 +283,10 @@ def test_card_edit_rejects_invalid_input_then_controls_customer_availability(cat
         dict(target, price=12300, cost=4000, description='Ficha actualizada', available=0), *others,
     ]
     assert customer.products() == [row for row in menu if row['id'] != target['id']]
-    assert 'No disponible' in [item.value for item in app.text]
+    assert 'Agotado · no aparece en el bot' in [item.value for item in app.text]
     widget(app.radio, 'Vista de productos').set_value('Lista compacta').run()
     row, = [r for r in app.dataframe[0].value.to_dict('records') if r['SKU'] == target['sku']]
-    assert row['Disponibilidad'] == 'No disponible'
+    assert row['Disponibilidad'] == 'Agotado · no aparece en el bot'
 
     restaurant = Restaurant(catalog_db)
     history = restaurant.history(order)

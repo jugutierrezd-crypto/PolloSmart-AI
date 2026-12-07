@@ -110,6 +110,11 @@ class CustomerConversation:
         buttons = tuple(button for i in editable for button in (
             (f"➖ {i['name'][:24]}", f"dec:{i['product_id']}"), ('➕', f"inc:{i['product_id']}"),
             ('🗑️', f"del:{i['product_id']}")))
+        sold_out = sold_out_names(tools, cart)
+        if sold_out:  # Checkout would be refused anyway; say why before asking for delivery data.
+            return Reply(f"{cart_text(cart)}\n\n😔 Se agotó: {', '.join(sold_out)}. Quitalo con 🗑️ para poder "
+                         'finalizar el pedido.', buttons + (('🍗 Seguir pidiendo', 'menu:0'), HOME),
+                         (3,) * len(editable) + (2,))
         return Reply(cart_text(cart), buttons + (
             ('✅ Finalizar pedido', f"checkout:{cart['id']}"), ('🍗 Seguir pidiendo', 'menu:0'), HOME),
             (3,) * len(editable) + (1, 2))
@@ -144,6 +149,8 @@ class CustomerConversation:
         cart = tools.cart()
         if not cart or not cart['items'] or order_id not in (None, cart['id']):
             return Reply('No hay un carrito vigente con productos para confirmar.')
+        if sold_out_names(tools, cart):
+            return self.cart(tools, cart)
         session['checkout'] = {'cart': cart, 'fields': [], 'key': uuid4().hex}
         return self.prompt('name')
 
@@ -272,7 +279,8 @@ class CustomerConversation:
         if match := re.fullmatch(r'add:([0-9]{1,19}):([0-9]{1,2})', data):
             if any(p['id'] == int(match[1]) for p in tools.products()):
                 return self.edit(tools, session, 'add', int(match[1]), int(match[2]))
-            return Reply('Ese producto ya no está disponible.')
+            sold = [p for p in tools.sold_out() if p['id'] == int(match[1])]
+            return sold_out_reply(sold[0]['name']) if sold else Reply('Ese producto ya no está disponible.')
         if match := re.fullmatch(r'cat:([0-9]{1,3}):([0-9]{1,3})', data):
             session.pop('checkout', None)
             return self.menu(tools, int(match[1]), int(match[2]))
@@ -337,6 +345,8 @@ class CustomerConversation:
                 return self.edit(tools, session, mode, matches[0]['id'], quantity)
             if matches:
                 return Reply('¿A cuál producto te referís? ' + ', '.join(p['name'][:80] for p in matches[:8]) + '.')
+            if mode == 'add' and (sold := product_matches(product, tools.sold_out())):
+                return sold_out_reply(sold[0]['name'])
         if self.provider is not None and len(message) <= 300:
             try:
                 instructions = tuple(skill['instruction'] for skill in self.skills.values())
@@ -385,6 +395,15 @@ class CustomerConversation:
             if explanation.startswith(('Expected ', 'Record not found', 'Discount exceeds', 'Only ', 'Cannot ')):
                 explanation = 'No pude aplicar la operación. Revisá la carta, los datos o el número de pedido.'
             return Reply(explanation)
+
+
+def sold_out_names(tools, cart):
+    sold = {p['id'] for p in tools.sold_out()}
+    return [i['name'][:80] for i in cart['items'] if i['product_id'] in sold]
+
+
+def sold_out_reply(name):
+    return Reply(f'😔 Por ahora se nos agotó {name[:80]}. Mirá otras opciones en la carta.', (MENU, CART), (2,))
 
 
 def order_text_reply(order):

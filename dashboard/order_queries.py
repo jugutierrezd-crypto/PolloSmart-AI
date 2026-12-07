@@ -62,7 +62,7 @@ def order_page(path, start, end, *, statuses, search='', method=None, offset=0, 
                'o.status IN (' + ','.join('?' for _ in statuses) + ')']
     params = [lower.strftime('%Y-%m-%d %H:%M:%S'), upper.strftime('%Y-%m-%d %H:%M:%S'), *statuses]
     search = search.strip().lstrip('#').strip()
-    fold = _fold if active_board else str.casefold
+    fold = _fold  # Accent-insensitive in every listing, not only the active board.
     if search:
         if search.isascii() and search.isdecimal():
             clauses.append('CAST(o.id AS TEXT) = ?')

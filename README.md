@@ -60,13 +60,15 @@ unset TELEGRAM_BOT_TOKEN
 
 ### Prueba manual con @PolloSmart_Guti_bot
 
-1. Abrí un chat **privado** con el bot y enviá `/start`. Deben aparecer el saludo y seis botones de navegación.
-2. Usá `/menu` o **Ver carta**, agregá con un botón o escribí `2 pollos enteros`. Probá `cambiar a 3 pollos enteros` y `quitar pollo entero`.
-3. Volvé a agregar un producto. En `/carrito`, pulsá **Finalizar pedido**, usá datos ficticios y elegí efectivo o transferencia. Revisá el total y confirmá. El número de pedido debe aparecer con estado `EN_ESPERA`, **no pagado**.
-4. Pulsá de nuevo el mismo botón de confirmación: debe devolver el mismo número. Reiniciá el proceso y probá `/mispedidos` y `/estado ID`. Desde otra cuenta, ese ID no debe poder consultarse ni cancelarse.
-5. Probá `/cancelar ID MOTIVO` sobre tu pedido en espera. Para descartar un borrador, usá `/cancelar` y **Descartar borrador**.
+1. Abrí un chat **privado** con el bot y enviá `/start`. Deben aparecer el saludo con tu nombre de Telegram y el teclado con seis opciones.
+2. Usá `/menu` o **Ver carta** y elegí una categoría (Pollos, Combos, Acompañamientos, Bebidas). Agregá con un botón o escribí `2 pollos enteros`. Usá **↩️ Categorías** para volver.
+3. En **🛒 Mi carrito**, probá ➖, ➕ y 🗑️ en cada producto; también podés escribir `cambiar a 3 pollos enteros` o `quitar pollo entero`. Al tocar un botón, el bot reemplaza el mismo mensaje en lugar de enviar otro.
+4. Pulsá **✅ Finalizar pedido** y completá los datos ficticios paso a paso. En cada paso podés tocar **❌ Cancelar compra** o escribir `cancelar`: el carrito se conserva. Si escribís `ayuda` o `carta`, el bot lo atiende como pedido y no lo guarda como dato.
+5. Elegí efectivo o transferencia, revisá el resumen y confirmá. El resumen se reemplaza por la confirmación con el número de pedido y el estado **⏳ En espera**, **no pagado**. Si Telegram no pudo editar el mensaje y pulsás el botón otra vez, debe devolver el mismo número.
+6. Reiniciá el proceso y probá `/mispedidos` y `/estado ID`. Desde otra cuenta, ese ID no debe poder consultarse ni cancelarse.
+7. Probá `/cancelar ID MOTIVO` sobre tu pedido en espera. Para descartar un borrador, usá `/cancelar` y **Descartar borrador**.
 
-Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/mispedidos`, `/estado ID`, `/cancelar ID MOTIVO`, `/ayuda`. También podés escribir `finalizar`, `estado 12` o `cancelar pedido 12 Cambié de planes`. Aparecen aclaraciones cuando un nombre coincide con varios productos. El carrito se guarda en SQLite; si el bot se reinicia antes de confirmar, volvé a abrir el carrito y completá el formulario otra vez.
+Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/mispedidos`, `/estado ID`, `/cancelar ID MOTIVO`, `/ayuda`. También podés escribir `finalizar`, `estado 12` o `cancelar pedido 12 Cambié de planes`. Los botones **🏠 Inicio** y **↩️ Categorías** permiten volver desde la carta, el carrito y la ayuda. Los estados se muestran con nombres legibles: Sin confirmar, En espera, En preparación, En camino, Entregado y Cancelado. Aparecen aclaraciones cuando un nombre coincide con varios productos. El carrito se guarda en SQLite; si el bot se reinicia antes de confirmar, volvé a abrir el carrito y completá el formulario otra vez.
 
 ## Arquitectura y controles
 

@@ -8,7 +8,7 @@ from app.services.analytics import Analytics
 from dashboard.order_queries import BOGOTA, active_order_count, attention_orders
 from dashboard.ui import BRAND, refresh_region, waiting_threshold
 from dashboard.views.orders import cop
-from dashboard.views.reports import metric_row
+from dashboard.views.reports import COMPLETION_FALLBACK_CAPTION, metric_row
 
 
 def home(path, *, expiry):
@@ -33,7 +33,7 @@ def home(path, *, expiry):
         if incomplete:
             st.warning('Hay líneas históricas incompletas. No se muestran la utilidad ni los pollos equivalentes.')
         if report['completeness']['completion_date_fallbacks']:
-            st.caption('Sin historial de finalización se usa la fecha de creación del pedido.')
+            st.caption(COMPLETION_FALLBACK_CAPTION)
         st.caption('La utilidad estimada descuenta costos directos, gastos registrados y costos de cancelación.')
         st.subheader('Ventas por franja')
         if report['by_hour']:

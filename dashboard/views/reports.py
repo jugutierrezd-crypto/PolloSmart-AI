@@ -10,6 +10,8 @@ from app.services.catalog import Catalog
 from dashboard.order_queries import BOGOTA
 from dashboard.views.orders import STATES, cop, state_label
 
+COMPLETION_FALLBACK_CAPTION = 'Sin historial de finalización se usa la fecha de creación del pedido.'
+
 
 def dates(today):
     choice = st.selectbox('Período', ('Hoy', 'Ayer', 'Últimos siete días', 'Mes actual', 'Año actual', 'Rango personalizado'))
@@ -83,14 +85,29 @@ def expense_form(path, today):
                 st.rerun()
 
 
+def discard_history_export():
+    st.session_state.pop('order_csv', None)
+
+
 def history_export(path):
+    # Historial returns before rendering the export controls for reversed dates.
+    start = st.session_state.get('Historial-start')
+    end = st.session_state.get('Historial-end')
+    if start is not None and end is not None and start > end:
+        discard_history_export()
+
     def render(start, end, statuses, search):
         st.caption('CSV sin nombres, teléfonos, direcciones, observaciones ni otros textos del cliente. Se aplican las fechas y los estados; la búsqueda por cliente solo afecta la vista privada.')
-        if st.button('Preparar CSV sin datos personales', disabled=not statuses):
-            st.session_state.order_csv = (start, end, tuple(statuses), Analytics(path).orders_csv(start, end, statuses=statuses))
+        filters = (start, end, tuple(statuses), search)
         stored = st.session_state.get('order_csv')
-        if stored and stored[:3] == (start, end, tuple(statuses)):
-            st.download_button('Descargar CSV', stored[3], file_name='pollosmart-pedidos.csv', mime='text/csv')
+        if stored and stored[0] != filters:
+            discard_history_export()
+            stored = None
+        if st.button('Preparar CSV sin datos personales', disabled=not statuses):
+            stored = (filters, Analytics(path).orders_csv(start, end, statuses=statuses))
+            st.session_state.order_csv = stored
+        if stored:
+            st.download_button('Descargar CSV', stored[1], file_name='pollosmart-pedidos.csv', mime='text/csv')
     return render
 
 
@@ -114,6 +131,8 @@ def reports(path, *, finance):
     net = sales - cost - expenses - losses if not incomplete and (completed or expenses or losses) else None
     margin = f'{net / sales:.1%}' if net is not None and sales else '—'
     st.caption(f'{start:%d/%m/%Y} al {end:%d/%m/%Y} · Bogotá · COP')
+    if report['completeness']['completion_date_fallbacks']:
+        st.caption(COMPLETION_FALLBACK_CAPTION)
     if not (sum(states.values()) or report['by_date']):
         st.info('Todavía no hay datos para este período.')
     metric_row([('Pedidos creados hoy', sum(v for k, v in service.report(today, today)['by_state'].items() if k != 'BORRADOR')),
@@ -152,6 +171,8 @@ def reports(path, *, finance):
         periods = {}
         chars = {'Día': 10, 'Mes': 7, 'Año': 4}[grouping]
         for day, metrics in report['by_date'].items():
+            if not (metrics['completed_orders'] or metrics['payments_received']):
+                continue
             values = periods.setdefault(day[:chars], [0, 0])
             values[0] += metrics['completed_sales']
             values[1] += metrics['payments_received']

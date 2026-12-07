@@ -265,7 +265,12 @@ def orders(path, page, export=None, *, expiry):
         layout = st.radio('Disposición', ['Tablero', 'Lista compacta'], horizontal=True,
                           key=f'{view}-layout', **on_filter)
     st.button('Limpiar filtros', on_click=reset_order_filters, args=(view,))
-    st.button('Actualizar listado')
+    if page == 'Historial' and export is not None:
+        from dashboard.views.reports import discard_history_export
+
+        st.button('Actualizar listado', on_click=discard_history_export)
+    else:
+        st.button('Actualizar listado')
     number = st.number_input('Página', min_value=1, step=1, key=f'{view}-position')
     if start > end:
         st.warning('La fecha inicial debe ser anterior o igual a la final.')

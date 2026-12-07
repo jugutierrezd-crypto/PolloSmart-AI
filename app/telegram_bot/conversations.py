@@ -14,6 +14,7 @@ FIELDS = ('name', 'phone', 'address', 'notes', 'payment')
 PAGE, EDITABLE = 8, 12  # Products per page; cart lines with edit buttons.
 MENU, CART, HOME = ('🍗 Ver carta', 'menu:0'), ('🛒 Mi carrito', 'cart:0'), ('🏠 Inicio', 'home:0')
 STOP = ('❌ Cancelar compra', 'stop:0')
+STOP_WORDS = ('cancelar', 'cancelar compra', 'salir', 'volver', 'inicio')
 DEFAULTS = ('Nombre', '1234567', 'Calle 1', '', 'efectivo')
 BUTTONS = {'Ver carta': '/menu', 'Realizar pedido': '/pedido', 'Ver carrito': '/carrito',
            'Consultar mis pedidos': '/mispedidos', 'Cancelar pedido': '/cancelar', 'Ayuda': '/ayuda'}
@@ -310,6 +311,11 @@ class CustomerConversation:
             if 'checkout' in session:
                 if not message:
                     return Reply('Escribí el dato solicitado o usá /carrito para volver.')
+                word = normalized(message)
+                if word in STOP_WORDS:
+                    return self.callback(tools, session, 'stop:0')
+                if alias := ALIASES.get(word):  # «ayuda», «carta»… are requests, not delivery data.
+                    return self.command(tools, session, alias, first_name)
                 return self.collect(session, message)
             if alias := ALIASES.get(normalized(message)):
                 return self.command(tools, session, alias, first_name)

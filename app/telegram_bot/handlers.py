@@ -2,7 +2,7 @@
 import logging
 
 from telegram.constants import ChatType
-from telegram.error import TelegramError
+from telegram.error import BadRequest, TelegramError
 
 from app.telegram_bot.keyboards import HOME, inline
 
@@ -24,7 +24,18 @@ async def handle(update, context):
     reply = await conversation.respond(sender.id, context.user_data, message=message.text or '',
                                        callback=query.data if query else None,
                                        first_name=getattr(sender, 'first_name', None))
-    await message.reply_text(reply.text, reply_markup=inline(reply.buttons, reply.layout) if reply.buttons else HOME)
+    markup = inline(reply.buttons, reply.layout) if reply.buttons else None
+    if query:
+        try:
+            # Replace the message that held the button instead of adding another one to the chat.
+            await query.edit_message_text(reply.text, reply_markup=markup)
+            return
+        except BadRequest as error:
+            if 'not modified' in str(error).lower():
+                return
+        except TelegramError:
+            pass  # Too old, deleted or inaccessible: send a new message instead.
+    await message.reply_text(reply.text, reply_markup=markup or HOME)
 
 
 async def handle_error(update, context):

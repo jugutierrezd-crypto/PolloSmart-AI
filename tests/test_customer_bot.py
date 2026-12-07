@@ -337,3 +337,42 @@ def test_inline_keyboard_rows():
     from app.telegram_bot.keyboards import inline
     keyboard = inline((('a', '1'), ('b', '2'), ('c', '3'), ('d', '4')), (2,))
     assert [[key.text for key in row] for row in keyboard.inline_keyboard] == [['a', 'b'], ['c'], ['d']]
+
+
+def test_buttons_edit_the_message_and_fall_back_to_a_new_one(bot):
+    from telegram.error import BadRequest, TelegramError
+    _, chatbot = bot
+
+    def press(data, edit):
+        reply_text = AsyncMock()
+        query = SimpleNamespace(data=data, answer=AsyncMock(), edit_message_text=edit)
+        update = SimpleNamespace(callback_query=query, effective_chat=SimpleNamespace(type='private', id=1),
+                                 effective_user=SimpleNamespace(id=123, is_bot=False),
+                                 effective_message=SimpleNamespace(text='', reply_text=reply_text))
+        asyncio.run(handle(update, SimpleNamespace(bot_data={'conversation': chatbot}, user_data={})))
+        return reply_text
+
+    edit = AsyncMock()
+    assert not press('home:0', edit).await_count
+    assert edit.await_args.args[0] == '🏠 ¿Qué querés hacer?'
+    assert [[key.text for key in row] for row in edit.await_args.kwargs['reply_markup'].inline_keyboard][0] == [
+        '🍗 Ver carta', '🛒 Mi carrito']
+    assert not press('home:0', AsyncMock(side_effect=BadRequest('Message is not modified'))).await_count
+    fallback = press('home:0', AsyncMock(side_effect=TelegramError('Message to edit not found')))
+    assert fallback.await_args.args[0] == '🏠 ¿Qué querés hacer?'
+
+
+def test_commands_typed_during_checkout_are_not_saved_as_data(bot):
+    _, chatbot = bot
+    state = {}
+    send(chatbot, state, '1 pollo entero')
+    send(chatbot, state, '/finalizar')
+    assert send(chatbot, state, 'Ayuda').text.startswith('ℹ️ Así podés usar el bot')
+    assert 'checkout' not in state
+    send(chatbot, state, '/finalizar')
+    send(chatbot, state, 'Ana')
+    assert send(chatbot, state, 'cancelar').text.startswith('Compra cancelada.')
+    assert 'checkout' not in state and CustomerTools(chatbot.orders, 123).cart()['items']
+    send(chatbot, state, '/finalizar')
+    assert send(chatbot, state, 'Ana').text == '¿Cuál es tu número de teléfono?'
+    assert state['checkout']['fields'] == ['Ana']

@@ -1,107 +1,133 @@
-# PolloSmart AI — administración web y pedidos por Telegram
+# PolloSmart AI
 
-El bot atiende en español, usa la carta de SQLite y registra pedidos únicamente después de mostrar el resumen y recibir una confirmación. El modo predeterminado funciona con reglas, sin proveedor de IA.
+Sistema de pedidos para un restaurante de pollos: un **bot de Telegram** en español donde los clientes arman su pedido, y un **panel web local** (Streamlit) donde el restaurante lo atiende, administra la carta y consulta sus finanzas. Los dos comparten una única base **SQLite**.
 
-## Iniciar el panel y Telegram juntos
+El bot funciona por reglas, sin proveedor de IA. Hay un modo inteligente opcional que solo interpreta mensajes libres; nunca confirma, cancela ni cambia precios.
 
-En **las dos terminales**, desde la raíz del repositorio:
+> 📷 **Captura pendiente:** conversación del bot (carta → resumen → confirmación).
+> 📷 **Captura pendiente:** panel, página Inicio con alertas de pedidos.
+> 📷 **Captura pendiente:** panel, Estadísticas del mes.
+
+## Componentes
+
+| Componente | Qué hace | Dónde |
+|---|---|---|
+| Bot de Telegram | Carta por categorías, carrito, datos de entrega, resumen con total, elección de pago, confirmación, seguimiento y cancelaciones. | `app/telegram_bot/`, `app/tools/`, `app/services/customer_orders.py` |
+| Panel web | Inicio con alertas, tablero de pedidos, historial, productos (con agotados), estadísticas, finanzas, gastos y CSV. Acceso con contraseña. | `dashboard/` |
+| SQLite | Catálogo, clientes, pedidos, historial de estados, pagos, cancelaciones, gastos y cola de avisos de Telegram. Esquema versionado (v3). | `app/database/` |
+| Servicios | Reglas de negocio compartidas: pedidos, catálogo, finanzas y avisos. | `app/services/` |
+
+## Instalación
+
+Requisitos: Linux (probado en Ubuntu) y Python 3.12.
+
+```bash
+python3 -m venv .venv            # solo la primera vez
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Dependencias: `python-telegram-bot`, `httpx`, `streamlit`, `pandas`, `plotly` y `pytest` (versiones fijas en `requirements.txt`).
+
+## Variables de entorno
+
+No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pongas valores reales en el código, en Git ni en reportes.
+
+| Variable | Uso | Por defecto |
+|---|---|---|
+| `POLLOSMART_DB` | Ruta de la base SQLite (usá una ruta absoluta y la misma en bot y panel). | `data/pollosmart.sqlite3` |
+| `POLLOSMART_ADMIN_PASSWORD_HASH` | Hash de la contraseña del panel (se genera con `python -m dashboard.auth`). | obligatoria para el panel |
+| `TELEGRAM_BOT_TOKEN` | Token del bot. Solo en la terminal del bot. | obligatoria para el bot |
+| `POLLOSMART_DELIVERY_FEE` | Domicilio en COP enteros. | `5000` |
+| `POLLOSMART_TRANSFER_INFO` | Datos para transferir que el bot muestra tras un pedido por transferencia (texto, hasta 300 caracteres). Sin ella usa un texto genérico y lo avisa en el registro. | sin definir |
+| `POLLOSMART_AI_MODE` | `deterministic` (reglas) o `intelligent`. | `deterministic` |
+| `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY` | Solo en modo inteligente. | sin definir |
+
+## Cómo correr
+
+### Preparar la base
 
 ```bash
 source .venv/bin/activate
 export POLLOSMART_DB="$PWD/data/pollosmart-telegram-test.sqlite3"
+python -m app.database.sqlite        # crea o actualiza a v3; también acepta --db RUTA
 ```
 
-Para la primera actualización, detené el bot y el panel. Ejecutá `python -m app.database.sqlite`: actualiza SQLite a v3 y guarda una copia privada `data/pollosmart-telegram-test.sqlite3.*.bak` antes de modificar una base v1/v2. Protegé la copia: contiene los mismos datos personales que la base. No uses `data/pollosmart.sqlite3` para estas pruebas.
+Si la base es v1 o v2, la actualización guarda antes una copia privada `*.bak`. Protegela: contiene los mismos datos personales. Detené bot y panel antes de actualizar.
 
-**Terminal del panel:** generá el hash de la contraseña administrativa (mínimo 14 caracteres). Copiá solo el hash que produce el comando:
+### Panel
 
 ```bash
-python -m dashboard.auth
+python -m dashboard.auth                                   # genera el hash (contraseña de 14+ caracteres)
 read -rsp 'Hash administrativo: ' POLLOSMART_ADMIN_PASSWORD_HASH; printf '\n'
 export POLLOSMART_ADMIN_PASSWORD_HASH
 streamlit run dashboard/main.py --server.address 127.0.0.1
 ```
 
-Abrí [http://localhost:8501](http://localhost:8501) desde Firefox **dentro de Ubuntu**. Ingresá la contraseña, no el hash. El panel no abre la base antes de autenticar, caduca la sesión a la hora y no debe exponerse por túnel ni proxy: la autenticación está pensada para un único administrador local.
+Abrí <http://localhost:8501> e ingresá la contraseña (no el hash). La sesión dura una hora y la base no se abre antes de autenticar. Está pensado para un único administrador local: no lo expongas por túnel ni proxy.
 
-**Terminal de Telegram:** usá la misma `POLLOSMART_DB` absoluta. Configurá el token por el ingreso oculto que se indica abajo y ejecutá `python -m app.telegram_bot.main`. No configures el token en el proceso de Streamlit. Cuando el bot está detenido, los eventos quedan en SQLite y se envían tras reiniciar el bot.
+### Bot
 
-**Validación manual:** confirmá un pedido de prueba en Telegram sin pagarlo. Buscalo en **Pedidos → En espera**. Con una versión de Streamlit que admite `st.fragment` y la actualización automática habilitada en **Cuenta y configuración**, el listado se actualiza cada 20 segundos sin interrumpir los formularios abiertos. Si está deshabilitada o no está disponible, pulsá **Actualizar listado**.
-
-Abrí el pedido con **Iniciar preparación**, marcá **Confirmo el cambio de estado** y pulsá **Iniciar preparación** para guardarlo. El pedido debe aparecer en **En proceso** y el cliente debe recibir el aviso. Probá una solicitud en **Pedidos → Solicitudes pendientes** y verificá que aprobarla o rechazarla no mueve dinero. Los pedidos enviados no se pueden cancelar desde el panel; sus solicitudes se pueden rechazar.
-
-## Ejecutar y probar
-
-Desde la raíz del proyecto en Ubuntu, con Python 3.12:
+En otra terminal, con la misma `POLLOSMART_DB`:
 
 ```bash
-# Solo si no existe el entorno: python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pytest -q
-```
-
-Antes de iniciar sobre una base de etapa 1, detené otros procesos del proyecto y guardá una **copia de seguridad protegida** de SQLite. Si hay WAL o procesos activos, usá la función de copia de seguridad de SQLite en lugar de copiar solo el archivo principal. Probá primero con una base separada:
-
-```bash
-export POLLOSMART_DB=data/pollosmart-telegram-test.sqlite3
-export POLLOSMART_DELIVERY_FEE=5000
-export POLLOSMART_AI_MODE=deterministic
-python -m app.database.sqlite
-# Opcional: datos para transferir (texto, hasta 300 caracteres). Sin ella el bot usa un texto genérico.
-export POLLOSMART_TRANSFER_INFO="Banco · tipo y número de cuenta · titular"
-# En Bash: pegá el token al recibir el aviso; no se muestra ni queda en el comando.
+export POLLOSMART_TRANSFER_INFO="Banco · tipo y número de cuenta · titular"   # opcional
 read -rsp 'Token de Telegram: ' TELEGRAM_BOT_TOKEN; printf '\n'
 export TELEGRAM_BOT_TOKEN
-python3 -m app.telegram_bot.main
-# Cuando detengas el bot con Ctrl+C:
-unset TELEGRAM_BOT_TOKEN
+python -m app.telegram_bot.main
+unset TELEGRAM_BOT_TOKEN                                   # al detenerlo
 ```
 
-`POLLOSMART_DB` es opcional: sin esa variable se usa `data/pollosmart.sqlite3`. `app.database.sqlite` también acepta `--db RUTA`. No se cargan archivos dotenv automáticamente. No pegues el token en el código, en Git ni en reportes de errores. No ejecutes `prueba_telegram.py` en paralelo con el mismo bot: usá solo un proceso de polling por token.
+Usá un solo proceso de polling por token. Si el bot está detenido, los avisos quedan en SQLite y se envían al reiniciarlo.
 
-### Prueba manual con @PolloSmart_Guti_bot
+### Base de demostración (FICTICIA)
 
-1. Abrí un chat **privado** con el bot y enviá `/start`. Deben aparecer el saludo con tu nombre de Telegram y el teclado con seis opciones.
-2. Usá `/menu` o **Ver carta** y elegí una categoría (Pollos, Combos, Acompañamientos, Bebidas). Agregá con un botón o escribí `2 pollos enteros`. Usá **↩️ Categorías** para volver.
-3. En **🛒 Mi carrito**, probá ➖, ➕ y 🗑️ en cada producto; también podés escribir `cambiar a 3 pollos enteros` o `quitar pollo entero`. Al tocar un botón, el bot reemplaza el mismo mensaje en lugar de enviar otro.
-4. Pulsá **✅ Finalizar pedido** y completá los datos ficticios paso a paso. En cada paso podés tocar **❌ Cancelar compra** o escribir `cancelar`: el carrito se conserva. Si escribís `ayuda` o `carta`, el bot lo atiende como pedido y no lo guarda como dato.
-5. Elegí efectivo o transferencia, revisá el resumen y confirmá. El resumen se reemplaza por la confirmación con el número de pedido y el estado **⏳ En espera**, **no pagado**. Si Telegram no pudo editar el mensaje y pulsás el botón otra vez, debe devolver el mismo número.
-6. Reiniciá el proceso y probá `/mispedidos` y `/estado ID`. Desde otra cuenta, ese ID no debe poder consultarse ni cancelarse.
-7. Probá `/cancelar ID MOTIVO` sobre tu pedido en espera. Para descartar un borrador, usá `/cancelar` y **Descartar borrador**.
-
-Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/mispedidos`, `/estado ID`, `/cancelar ID MOTIVO`, `/ayuda`. También podés escribir `finalizar`, `estado 12` o `cancelar pedido 12 Cambié de planes`. Los botones **🏠 Inicio** y **↩️ Categorías** permiten volver desde la carta, el carrito y la ayuda. Los estados se muestran con nombres legibles: Sin confirmar, En espera, En preparación, En camino, Entregado y Cancelado. Aparecen aclaraciones cuando un nombre coincide con varios productos. El carrito se guarda en SQLite; si el bot se reinicia antes de confirmar, volvé a abrir el carrito y completá el formulario otra vez.
-
-## Arquitectura y controles
-
-| Capa | Responsabilidad |
-|---|---|
-| `app/telegram_bot/` | Polling, chat privado, teclados, conversación y resumen. El ID se toma del usuario de Telegram y nunca de texto ni de un botón. |
-| `app/tools/customer_tools.py` | Operaciones validadas y ligadas a ese ID: `products`, `create_draft`, `add_product`, `remove_product`, `change_quantity`, `cart`, `calculate_total`, `confirm_order`, `orders`, `status`, `request_cancellation` y `discard_draft`. |
-| `app/services/restaurant.py`, `app/services/customer_orders.py` | Reglas de negocio y propiedad en transacciones SQLite. Se reutilizan catálogo, persistencia de líneas, confirmación y cancelaciones. `Restaurant` es una interfaz interna de confianza, no autentica administradores y no se expone al bot. |
-| `app/skills/customer/` | Siete Skills: atención, carta, pedidos, datos, domicilio, cancelaciones y seguridad. Cada JSON aporta un mensaje usado en modo determinista y una instrucción incluida en el contexto del modo inteligente. Se cargan al crear la conversación. |
-| `app/agents/customer/` | Contrato `IntentProvider`, validación de intenciones y transporte opcional compatible con Chat Completions. El modelo no recibe código, SQL, Tools ejecutables ni credenciales de Telegram. |
-
-Los productos y los importes salen del catálogo y del servicio, no del lenguaje del usuario ni del modelo. Los precios se guardan por línea; la edición explícita de cantidad usa el precio disponible en ese momento. El domicilio se define en COP enteros al abrir el borrador (5000 por defecto). Se conservan los descuentos registrados; el bot no ofrece promociones ni permite fijar un descuento. Solo se guarda la **preferencia de pago**: no se cobra ni se simula un pago recibido. La confirmación verifica titularidad, disponibilidad y que el carrito coincida con el resumen. La clave de confirmación queda registrada de forma atómica y no dispara una segunda compra.
-
-### Modo inteligente opcional
-
-El modo de reglas cubre todas las operaciones de pedido. Para añadir interpretación de mensajes que las reglas no reconocen, configurá expresamente:
+Para ver el panel con un mes de datos sin tocar datos reales:
 
 ```bash
-export POLLOSMART_AI_MODE=intelligent
-export POLLOSMART_AI_ENDPOINT=http://127.0.0.1:11434/v1/chat/completions
-export POLLOSMART_AI_MODEL='nombre-del-modelo-ya-disponible'
-# Si el proveedor lo exige: definí POLLOSMART_AI_KEY como secreto independiente.
+python -m scripts.seed_demo --db data/pollosmart-demo.sqlite3 [--days 30] [--seed 2026] [--replace]
+python -m scripts.verify_demo --db data/pollosmart-demo.sqlite3
+export POLLOSMART_DB="$PWD/data/pollosmart-demo.sqlite3"
+streamlit run dashboard/main.py --server.address 127.0.0.1
 ```
 
-La URL debe ser la ruta completa de Chat Completions, HTTPS o HTTP de loopback. El servidor y el modelo tienen que existir: el bot no instala ni descarga nada. La salida válida se limita a mostrar carta, ayuda o carrito, o proponer un producto y una cantidad con un botón; esa propuesta no modifica el carrito hasta que el cliente pulsa el botón. La IA no puede confirmar, cancelar, cambiar precios ni ejecutar funciones administrativas. Las respuestas inválidas, fallas o demoras del proveedor vuelven al comportamiento de reglas.
+`seed_demo.py` crea pedidos con los mismos servicios que el bot y el panel, con más pedidos de viernes a domingo y en horas pico, todos los estados, cancelaciones, pagos recibidos y pendientes, gastos y un producto agotado. Todo dato de persona dice FICTICIO. Se niega a escribir en `data/pollosmart.sqlite3` o en una base con datos no ficticios, y deja los avisos de Telegram marcados como enviados. **No inicies el bot con esta base.** `verify_demo.py` recalcula ventas, utilidad y margen por separado y los compara con el panel.
 
-El proveedor recibe el mensaje libre no reconocido, instrucciones y nombres/IDs públicos del catálogo, **no** el historial, ID de Telegram, carrito ni los campos recopilados durante el formulario. Un cliente igual podría pegar datos personales en un mensaje libre: habilitá este modo solo con un proveedor de confianza y avisá a los clientes. El bot incluye un aviso al iniciar en modo inteligente. No reutiliza credenciales de otros programas.
+### Pruebas
 
-## Estados, cancelaciones y migración
+```bash
+python -m pytest -q                      # suite completa (≈4 min)
+python -m pytest tests/qa -m qa -q       # solo QA
+PYTHONPATH=. python docs/dashboard/benchmark.py   # latencia de consultas del panel
+```
 
-`BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO → COMPLETADO`. El cliente completa la primera transición; las otras se reservan a operaciones administrativas de confianza, desde el tablero administrativo. Los borradores no están en la consulta de pedidos vigentes del restaurante ni en el historial confirmado del cliente; un borrador descartado tampoco se trata como una venta.
+Las pruebas usan SQLite temporal y Telegram simulado: nunca contactan a Telegram ni a un proveedor de IA.
+
+## Uso del bot
+
+Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`, `/estado ID`, `/cancelar ID MOTIVO`, `/inicio`, `/ayuda`. También entiende texto como `2 pollos enteros`, `cambiar a 3 arepas`, `quitar medio pollo`, `¿cómo va mi pedido?` o `cancelar pedido 12 cambié de planes`.
+
+1. **Carrito:** botones ➖ ➕ 🗑️ por producto. Los productos agotados no aparecen; si el cliente los pide, el bot lo explica.
+2. **Datos:** nombre, teléfono, dirección y observaciones, paso a paso. «cancelar», «inicio» o «volver» salen en cualquier paso y conservan el carrito.
+3. **Pago:** «Efectivo: pagás al recibir» o «Transferencia: te damos los datos y enviás el comprobante».
+4. **Resumen:** productos, subtotal, domicilio, descuento, **TOTAL A PAGAR**, dirección y método. Botones Confirmar / Cambiar / Cancelar.
+5. **Confirmación:** el pedido queda **En espera** y **sin pagar**: «el pago se confirma cuando el restaurante lo reciba». Confirmar dos veces no duplica el pedido.
+6. **Seguimiento:** mensaje propio por estado (En espera, En preparación, En camino, Entregado, Cancelado), con el estado del pago y botón Actualizar. Los avisos automáticos llegan una vez por cambio de estado.
+
+## Uso del panel
+
+| Página | Qué muestra |
+|---|---|
+| Inicio | Ventas y utilidad de hoy, pedidos activos, alerta de **pedidos nuevos** y cola de **pedidos que requieren atención** (demorados o con solicitud de cancelación). Se actualiza cada 20 s. |
+| Pedidos | Tablero por estado con acciones de estado, cancelación y solicitudes. Cada tarjeta distingue **método elegido** de **pago recibido**. |
+| Historial | Pedidos completados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. |
+| Productos | Alta y edición de productos; botón **Marcar agotado / Volver a ofrecer**. Los cambios aplican a pedidos futuros. |
+| Estadísticas | Ventas, rentabilidad, productos y cancelaciones por período, comparación con el período anterior, registro de gastos y CSV sin datos personales. |
+| Asistente IA | Vista de lo que se podrá preguntar; todavía no está conectado. |
+
+## Estados y cancelaciones
+
+`BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO → COMPLETADO`. El cliente solo llega a `EN_ESPERA` al confirmar; los demás cambios son del administrador. Los borradores no son ventas.
 
 | Estado | Acción del cliente |
 |---|---|
@@ -111,13 +137,9 @@ El proveedor recibe el mensaje libre no reconocido, instrucciones y nombres/IDs 
 | `ENVIADO` | Guardar una solicitud para gestión especial, sin cambiar el estado. |
 | `COMPLETADO` | No se cancela directamente. |
 
-`cancellation_requests` conserva titular, motivo y resolución. El panel exige confirmar y escribir un motivo antes de cancelar. `cancellations` y `order_history` conservan el resultado y el responsable. El valor de un pedido cancelado no se contabiliza como pérdida; solo se registran costos incurridos y reembolsos que ya ocurrieron.
+El panel exige confirmar y escribir un motivo antes de cancelar; los pedidos enviados no se cancelan desde el panel. El valor de un pedido cancelado no se cuenta como pérdida: solo los costos incurridos y los reembolsos registrados. Cada cambio de estado y su aviso se guardan en la misma transacción; la cola de avisos reintenta y respeta el orden por pedido (si Telegram acepta un mensaje y se pierde la respuesta, un reintento podría repetirlo: la API no ofrece clave de idempotencia).
 
-SQLite v3 conserva IDs y referencias, agrega resolución de solicitudes y una cola persistente de Telegram. La actualización comprueba claves foráneas antes de confirmar. La migración de v1 distingue la confirmación explícita del pago; en v2 solo restaura pedidos con evidencia inequívoca de confirmación que fueron reclasificados por la migración. Los casos ambiguos no se promueven automáticamente. La carta existente no se sobrescribe.
-
-El cambio de estado y su evento se confirman en la misma transacción. El bot de Telegram procesa la cola con reintentos persistentes y mantiene el orden de eventos por pedido. Los eventos tienen claves únicas. Si Telegram acepta un mensaje pero se pierde la respuesta o no se confirma localmente, un reintento puede entregar el mensaje dos veces: la API no ofrece una clave de idempotencia de envío.
-
-## Finanzas e historial
+## Finanzas
 
 | Indicador | Fórmula y fecha |
 |---|---|
@@ -129,14 +151,50 @@ El cambio de estado y su evento se confirman en la misma transacción. El bot de
 | Tasa de cancelación | Pedidos hoy cancelados ÷ pedidos no descartados creados en el período. Valor y costos efectivos se agrupan por fecha de cancelación y se muestran por separado. |
 | Horas de demanda | Cantidad de pedidos según hora de confirmación en Bogotá; sin evento histórico se usa la creación. |
 
-Los reembolsos de pedidos cancelados no reducen de nuevo las ventas completadas. Los costos o gastos no registrados pueden subestimar desembolsos; la utilidad es estimada y no se calcula si hay líneas históricas inconsistentes. El CSV de pedidos se filtra por fecha y estado; excluye identificadores del pedido y del cliente, teléfono, dirección y campos de texto libre. La búsqueda por nombre se limita a la pantalla privada.
+Los precios y totales salen siempre del catálogo y se guardan por línea; nunca del texto del cliente ni del modelo. Solo se guarda la **preferencia de pago**: no se cobra ni se simula un pago. Los gastos cuentan por la fecha en que se registran. El CSV de pedidos excluye identificadores, teléfono, dirección y texto libre.
 
-`dashboard/main.py` controla autenticación y navegación; `dashboard/views/` presenta los casos de uso. `app/services/catalog.py` y `analytics.py` operan sobre el mismo SQLite del bot. La vista Asistente IA es un punto de conexión futuro: no ejecuta un agente ni produce respuestas ficticias.
+## Modo inteligente (opcional)
 
-## Verificación y límites
+```bash
+export POLLOSMART_AI_MODE=intelligent
+export POLLOSMART_AI_ENDPOINT=http://127.0.0.1:11434/v1/chat/completions
+export POLLOSMART_AI_MODEL='nombre-del-modelo-ya-disponible'
+# Si el proveedor lo exige: POLLOSMART_AI_KEY como secreto aparte.
+```
 
-Las pruebas usan SQLite temporal y objetos simulados: cubren migración, reversión ante referencias inválidas, carrito, resumen, aislamiento, reintentos de confirmación concurrentes, pedidos persistentes, cancelaciones, alcance y modo sin IA. Las pruebas anteriores que asumían `EN_ESPERA → EN_PROCESO` al confirmar ahora verifican que quede en `EN_ESPERA` hasta la aceptación administrativa. No se ejecuta `prueba_telegram.py` ni se contacta a Telegram o al proveedor en la suite.
+La URL es la ruta completa de Chat Completions (HTTPS, o HTTP de loopback). El modelo solo puede proponer mostrar la carta, la ayuda, el carrito o un producto con cantidad (que el cliente confirma con un botón). Recibe el mensaje no reconocido, instrucciones y el catálogo público; **no** el historial, el ID de Telegram, el carrito ni los datos de entrega. Cualquier falla vuelve al modo de reglas. Usalo solo con un proveedor de confianza: un cliente podría escribir datos personales en un mensaje libre.
 
-El entorno de trabajo bloqueó la creación de `.env.example`; los ejemplos de variables anteriores son la alternativa segura. Las reglas de `.gitignore` excluyen dotenv, la base, el entorno virtual, archivos de claves y `prueba_telegram.py`. Verificá el contenido del índice antes de añadir archivos: ignorar un nombre no desversiona algo ya rastreado.
+## Estructura
 
-Pendientes fuera del alcance: prueba real vía Telegram, evaluación con un modelo real, agente administrativo definitivo y simulación anual.
+```
+app/
+  agents/customer/     contrato de intenciones y transporte opcional de IA
+  database/            SQLite: transacciones, esquema v3 y migraciones
+  services/            restaurant, customer_orders, catalog, analytics, notifications
+  skills/customer/     mensajes e instrucciones por tema (JSON)
+  telegram_bot/        polling, conversación, mensajes, teclados y cola de avisos
+  tools/               operaciones del cliente ligadas a su ID de Telegram
+dashboard/             panel Streamlit: main (acceso y navegación), views/, consultas y utilidades
+scripts/               seed_demo.py (base FICTICIA) y verify_demo.py (verificación del panel)
+tests/                 suite offline; tests/qa/ con las pruebas de QA
+design/                sistema visual (system.md) y maquetas
+docs/dashboard/        auditoría del panel y benchmark
+data/                  bases SQLite locales (ignoradas por Git)
+```
+
+## Estado actual
+
+**Implementado y probado** (546 pruebas y 143 subpruebas, offline):
+
+- Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
+- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
+- Avisos de Telegram persistentes, sin duplicar eventos, con reintentos.
+- Base de demostración FICTICIA de un mes y verificación independiente de las cifras.
+
+**Pendiente:**
+
+- **Registrar pagos recibidos desde el panel:** el servicio lo permite (`register_payment`), pero no hay pantalla; hoy los pedidos quedan «Pago pendiente».
+- Recibir el comprobante de transferencia en el bot (hoy solo procesa texto).
+- Unificar los nombres de estado entre panel («En proceso», «Enviado», «Completado») y bot («En preparación», «En camino», «Entregado»).
+- Agente administrativo (vista Asistente IA) y evaluación con un modelo real.
+- Verificación manual con el bot real en Telegram y del panel en un celular (375 px).

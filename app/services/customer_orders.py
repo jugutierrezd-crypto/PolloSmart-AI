@@ -10,6 +10,8 @@ from app.services.restaurant import (
 
 
 def owner(db, telegram_id, order_id):
+    if type(order_id) is int and order_id > 2**63 - 1:  # Beyond SQLite: it cannot be one of their orders.
+        raise ValueError('No encontré ese pedido entre tus pedidos.')
     row = db.execute('''SELECT o.* FROM orders o JOIN customers c ON c.id = o.customer_id
                         WHERE c.telegram_id = ? AND o.id = ?''', (telegram_id, integer(order_id, 1))).fetchone()
     if row is None:

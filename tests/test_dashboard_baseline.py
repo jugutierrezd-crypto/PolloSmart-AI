@@ -63,7 +63,7 @@ def test_benchmark_keeps_legacy_workloads_and_measures_deployed_board(monkeypatc
 
     monkeypatch.setattr(benchmark, 'order_page', record_query)
     monkeypatch.setattr(benchmark, 'measure', check_measurement)
-    benchmark.main()
+    benchmark.run_legacy()
 
     assert list(measured_calls) == [*LEGACY_LABELS, BOARD_LABEL]
     statuses = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')

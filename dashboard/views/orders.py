@@ -6,8 +6,8 @@ import pandas as pd
 import streamlit as st
 
 from app.services.restaurant import NEXT_STATUS, Restaurant
-from dashboard.order_queries import (ACTIVE_STATES, BOGOTA, earliest_order_date, order_contact,
-                                     order_page, payment_methods)
+from dashboard.order_queries import (ACTIVE_STATES, BOGOTA, attention_orders, earliest_order_date,
+                                     order_contact, order_page, payment_methods)
 from dashboard.ui import automatic_refresh_available, preserve_widgets, refresh_region, waiting_threshold
 
 STATES = {
@@ -24,6 +24,8 @@ NEXT_ACTIONS = {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar como 
 HISTORY_DEFAULT = ('COMPLETADO', 'CANCELADO')
 HISTORY_STATES = (*HISTORY_DEFAULT, 'BORRADOR', *ACTIVE_STATES)
 PENDING_VIEW = 'Solicitudes pendientes'
+ATTENTION_VIEW = 'Requieren atención'
+ATTENTION_PAGE_SIZE = 12
 FILTERS = ('start', 'end', 'search', 'states', 'method', 'position', 'layout', 'explicit-dates')
 PAUSED_LISTING = 'paused-order-listing'
 
@@ -35,13 +37,27 @@ def reset_order_filters(view):
         st.session_state.pop(f'{view}-{suffix}', None)
 
 
+def attention_reason(order):
+    return 'Solicitud de cancelación pendiente' if order['pending'] else 'Umbral de espera alcanzado'
+
+
+def request_attention_navigation(order_id=None):
+    # Apply navigation outside the fragment, before the sidebar widget is created.
+    st.session_state.attention_target = order_id
+    st.rerun()
+
+
 def route_attention_target():
-    if order_id := st.session_state.pop('attention_target', None):
-        reset_order_filters('Pedidos')
-        st.session_state.pop('Pedidos-scope', None)
-        st.session_state.pop('selected_order', None)
-        st.session_state.pop('order_notice', None)
-        st.session_state.navigation = 'Pedidos'
+    if 'attention_target' not in st.session_state:
+        return
+    order_id = st.session_state.pop('attention_target')
+    view = ATTENTION_VIEW if order_id is None else 'Pedidos'
+    reset_order_filters(view)
+    _close_detail()
+    st.session_state.pop('order_notice', None)
+    st.session_state.navigation = 'Pedidos'
+    st.session_state['Pedidos-scope'] = view
+    if order_id is not None:
         st.session_state['Pedidos-search'] = f'#{order_id}'
 
 
@@ -50,7 +66,7 @@ def preserve_order_filters(page):
     standalone_detail = page == 'Pedidos' and st.session_state.get('selected_order')
     if page != 'Pedidos' or standalone_detail:
         preserve_widgets('Pedidos-scope')
-    for scope in ('Pedidos', PENDING_VIEW, 'Historial'):
+    for scope in ('Pedidos', PENDING_VIEW, ATTENTION_VIEW, 'Historial'):
         if scope != view or standalone_detail:
             preserve_widgets(*(f'{scope}-{suffix}' for suffix in FILTERS))
 
@@ -246,6 +262,29 @@ def _listing_card_data(row):
     return {key: row[key] for key in ('id', 'status', 'created_at', 'confirmed_at', 'request_status', 'items')}
 
 
+def _attention_listing(path, expiry):
+    st.caption('Todas las fechas · Solicitudes de cancelación pendientes primero, luego pedidos en espera por antigüedad.')
+    st.button('Actualizar listado')
+    number = st.number_input('Página', min_value=1, step=1, key=f'{ATTENTION_VIEW}-position')
+
+    def listing():
+        offset = (number - 1) * ATTENTION_PAGE_SIZE
+        rows, total = attention_orders(path, datetime.now(BOGOTA), waiting_threshold(),
+                                       size=ATTENTION_PAGE_SIZE, offset=offset)
+        st.caption(f'Página {number} · {total} en la cola de atención')
+        for row in rows:
+            order_id = row['id']
+            if st.button(f'Ver #{order_id} · {attention_reason(row)}', key=f'open-{order_id}'):
+                _open_detail(order_id)
+                st.rerun()
+        if not rows:
+            st.caption('No hay pedidos en esta página de la cola de atención.')
+        elif offset + len(rows) < total:
+            st.caption('Hay más pedidos en la página siguiente.')
+
+    refresh_region(listing, expiry=expiry, automatic=True)
+
+
 def orders(path, page, export=None, *, expiry):
     view = st.session_state.get('Pedidos-scope', 'Pedidos') if page == 'Pedidos' else page
     paused = (page == 'Pedidos' and st.session_state.get('auto-refresh') is False
@@ -259,7 +298,10 @@ def orders(path, page, export=None, *, expiry):
     if notice := st.session_state.pop('order_notice', None):
         st.success(notice)
     if page == 'Pedidos':
-        view = st.radio('Vista', ['Pedidos', PENDING_VIEW], key='Pedidos-scope', horizontal=True)
+        view = st.radio('Vista', ['Pedidos', PENDING_VIEW, ATTENTION_VIEW], key='Pedidos-scope', horizontal=True)
+        if view == ATTENTION_VIEW:
+            _attention_listing(path, expiry)
+            return
     active_board = view == 'Pedidos'
     pending = view == PENDING_VIEW
     if active_board:

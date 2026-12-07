@@ -23,15 +23,23 @@ def active_order_count(path):
         return db.execute('SELECT count(*) FROM orders WHERE status IN (?, ?, ?)', ACTIVE_STATES).fetchone()[0]
 
 
-def attention_orders(path, now, wait_minutes):
-    cutoff = (now.astimezone(UTC) - timedelta(minutes=wait_minutes)).strftime('%Y-%m-%d %H:%M:%S')
-    with transaction(path, write=False) as db:
-        return [dict(row) for row in db.execute(f'''SELECT o.id, ({PENDING}) AS pending
-                FROM orders o LEFT JOIN cancellation_requests r ON r.order_id = o.id
+HOME_ATTENTION_LIMIT = 5
+ATTENTION_MATCHES = f'''FROM orders o LEFT JOIN cancellation_requests r ON r.order_id = o.id
                 WHERE o.status IN (?, ?, ?) AND (({PENDING}) OR
-                    (o.status = 'EN_ESPERA' AND {CONFIRMED_AT} <= ?))
-                ORDER BY pending DESC, coalesce({CONFIRMED_AT}, o.created_at), o.id''',
-                                               (*ACTIVE_STATES, cutoff))]
+                    (o.status = 'EN_ESPERA' AND {CONFIRMED_AT} <= ?))'''
+
+
+def attention_orders(path, now, wait_minutes, *, size=HOME_ATTENTION_LIMIT, offset=0):
+    """Return the requested page and exact queue size from one read snapshot."""
+    cutoff = (now.astimezone(UTC) - timedelta(minutes=wait_minutes)).strftime('%Y-%m-%d %H:%M:%S')
+    params = (*ACTIVE_STATES, cutoff)
+    with transaction(path, write=False) as db:
+        total = db.execute(f'SELECT count(*) {ATTENTION_MATCHES}', params).fetchone()[0]
+        rows = [dict(row) for row in db.execute(f'''SELECT o.id, coalesce(({PENDING}), 0) AS pending
+                {ATTENTION_MATCHES}
+                ORDER BY pending DESC, coalesce({CONFIRMED_AT}, o.created_at), o.id
+                LIMIT ? OFFSET ?''', (*params, size, offset))]
+    return rows, total
 
 
 def order_contact(path, order_id):

@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,7 +12,7 @@ from app.services.customer_orders import CustomerOrders
 from app.services.restaurant import Restaurant
 from app.telegram_bot.conversations import CustomerConversation
 from dashboard.auth import make_password_hash
-from dashboard.order_queries import order_page
+from dashboard.order_queries import attention_orders, order_page
 
 MAIN = Path(__file__).resolve().parents[1] / 'dashboard' / 'main.py'
 PASSWORD = 'Ejemplo privado de prueba'
@@ -108,8 +108,9 @@ def test_shift_overview_filters_and_private_details(monkeypatch, tmp_path):
         ('Pedidos activos', '4'), ('Pollos equivalentes vendidos', '1.5'),
     ]
     assert app.get('vega_lite_chart')
-    assert app.button(key=f'attention-{pending}')
-    assert not any(button.key == f'attention-{old_waiting}' for button in app.button)
+    assert app.button(key=f'attention-{pending}').label == f'Ver #{pending} · Solicitud de cancelación pendiente'
+    assert '1 pedido requiere atención.' in [caption.value for caption in app.caption]
+    assert not any(button.key in (f'attention-{old_waiting}', 'attention-more') for button in app.button)
     app.sidebar.number_input(key='waiting-threshold').set_value(5).run()
     assert app.button(key=f'attention-{old_waiting}')
     app.button(key=f'attention-{old_waiting}').click().run()
@@ -142,6 +143,83 @@ def test_shift_overview_filters_and_private_details(monkeypatch, tmp_path):
     app.multiselect(key='Historial-states').set_value(['BORRADOR']).run()
     assert [b.key for b in app.button if b.key and b.key.startswith('open-')] == [f'open-{draft}']
     assert not app.get('download_button')
+
+
+def test_attention_queue_is_bounded_and_links_to_filtered_orders(monkeypatch, tmp_path):
+    db = tmp_path / 'attention.sqlite3'
+    initialize(db)
+    service = Restaurant(db)
+    customer = service.register_customer('Cliente reservado', 123, '3005550000', 'Dirección reservada')
+    monkeypatch.setenv('POLLOSMART_DB', str(db))
+    monkeypatch.setenv('POLLOSMART_ADMIN_PASSWORD_HASH', make_password_hash(PASSWORD))
+    monkeypatch.delattr(st, 'fragment', raising=False)
+    app = AppTest.from_file(str(MAIN), default_timeout=10).run()
+    app.text_input[0].set_value(PASSWORD)
+    app.button[0].click().run()
+    assert not app.exception
+    empty = 'No hay pedidos activos que requieran atención.'
+    assert empty in [info.value for info in app.info]
+    assert not any(button.key and button.key.startswith('attention-') for button in app.button)
+
+    def create(key, confirmed=True):
+        number = service.create_order(customer, 'Dirección reservada', key, notes='Nota reservada')
+        service.add_product(number, 1, 1)
+        if confirmed:
+            service.confirm_order(number)
+        return number
+
+    tie1, tie2, oldest, boundary, pending = [create(f'attention-{i}') for i in range(5)]
+    fresh = create('fresh')
+    create('draft', confirmed=False)
+    recent = create('recent')
+    service.update_status(pending, 'EN_PROCESO', actor='administrador')
+    CustomerOrders(service, 0).cancel(123, pending, 'Motivo reservado')
+    now = datetime(2025, 1, 10, 18, tzinfo=UTC)
+    with transaction(db) as connection:
+        connection.executemany("UPDATE order_history SET changed_at = ? WHERE order_id = ? AND new_status = 'EN_ESPERA'",
+                               [('2025-01-10 ' + stamp, number) for stamp, number in
+                                [('17:00:00', tie1), ('17:00:00', tie2), ('16:00:00', oldest),
+                                 ('17:30:00', boundary), ('17:30:01', recent)]])
+    expected = [pending, oldest, tie1, tie2, boundary]
+    assert attention_orders(db, now, 30) == ([{'id': n, 'pending': n == pending} for n in expected], 5)
+    with transaction(db) as connection:
+        connection.execute("UPDATE order_history SET changed_at = '2025-01-10 17:40:00' "
+                           "WHERE order_id = ? AND new_status = 'EN_ESPERA'", (recent,))
+        connection.execute("UPDATE order_history SET changed_at = '2025-01-10 17:35:00' "
+                           "WHERE order_id = ? AND new_status = 'EN_ESPERA'", (fresh,))
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2025, 1, 10, 18, tzinfo=UTC).astimezone(tz)
+
+    from dashboard.views import home, orders
+
+    monkeypatch.setattr(home, 'datetime', FixedDateTime)
+    monkeypatch.setattr(orders, 'datetime', FixedDateTime)
+    app.sidebar.number_input(key='waiting-threshold').set_value(30).run()
+    assert empty not in [info.value for info in app.info]
+    assert '5 pedidos requieren atención.' in [caption.value for caption in app.caption]
+    assert not any(button.key == 'attention-more' for button in app.button)
+    with transaction(db) as connection:
+        connection.execute("UPDATE order_history SET changed_at = '2025-01-10 17:30:00' "
+                           "WHERE order_id = ? AND new_status = 'EN_ESPERA'", (fresh,))
+    before = db.read_bytes()
+    assert attention_orders(db, now, 30) == ([{'id': n, 'pending': n == pending} for n in expected], 6)
+    assert attention_orders(db, now, 30, offset=5) == ([{'id': fresh, 'pending': 0}], 6)
+    app.run()
+    assert not app.exception
+    assert [b.key for b in app.button if b.key and b.key.startswith('attention-')] == [
+        *(f'attention-{n}' for n in expected), 'attention-more']
+    assert '6 pedidos requieren atención. Se muestran 5; 1 más en Pedidos.' in [c.value for c in app.caption]
+    app.button(key='attention-more').click().run()
+    assert not app.exception
+    assert app.sidebar.radio(key='navigation').value == 'Pedidos'
+    assert app.radio(key='Pedidos-scope').value == 'Requieren atención'
+    assert [b.key for b in app.button if b.key and b.key.startswith('open-')] == [
+        f'open-{n}' for n in [*expected, fresh]]
+    assert not any('reservad' in element.value or '3005550000' in element.value for element in app.text)
+    assert db.read_bytes() == before
 
 
 def test_telegram_checkout_is_visible_with_local_date_and_search(tmp_path):

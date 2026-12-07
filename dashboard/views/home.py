@@ -7,7 +7,7 @@ import streamlit as st
 from app.services.analytics import Analytics
 from dashboard.order_queries import BOGOTA, active_order_count, attention_orders
 from dashboard.ui import BRAND, refresh_region, waiting_threshold
-from dashboard.views.orders import cop
+from dashboard.views.orders import attention_reason, cop, request_attention_navigation
 from dashboard.views.reports import COMPLETION_FALLBACK_CAPTION, metric_row
 
 
@@ -49,15 +49,20 @@ def home(path, *, expiry):
             st.subheader('Pedidos que requieren atención')
             threshold = waiting_threshold()
             st.caption(f'Solicitudes activas y pedidos en espera de {threshold} minutos o más.')
-            flagged = attention_orders(path, datetime.now(BOGOTA), threshold)
-            if not flagged:
+            flagged, total = attention_orders(path, datetime.now(BOGOTA), threshold)
+            if not total:
                 st.info('No hay pedidos activos que requieran atención.')
+                return
+            remaining = total - len(flagged)
+            count = '1 pedido requiere atención.' if total == 1 else f'{total} pedidos requieren atención.'
+            if remaining:
+                count += f' Se muestran {len(flagged)}; {remaining} más en Pedidos.'
+            st.caption(count)
             for order in flagged:
-                reason = 'Solicitud de cancelación pendiente' if order['pending'] else 'Umbral de espera alcanzado'
                 order_id = order['id']
-                if st.button(f'Ver #{order_id} · {reason}', key=f'attention-{order_id}'):
-                    # A fragment cannot update widgets created outside it; apply on the full run.
-                    st.session_state.attention_target = order_id
-                    st.rerun()
+                if st.button(f'Ver #{order_id} · {attention_reason(order)}', key=f'attention-{order_id}'):
+                    request_attention_navigation(order_id)
+            if remaining and st.button('Ver cola de atención en Pedidos', key='attention-more'):
+                request_attention_navigation()
 
     refresh_region(attention, expiry=expiry, automatic=True)

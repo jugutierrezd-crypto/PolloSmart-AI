@@ -227,6 +227,29 @@ def test_catalog_read_failure_can_be_retried(catalog_db, monkeypatch):
     assert widget(app.selectbox, 'Producto para editar').options[0] == 'Crear producto'
 
 
+def test_inspector_closes_without_saving_and_keeps_catalog_context(catalog_db):
+    before = Catalog(catalog_db).list_products()
+    target = before[0]
+    edit = f"Editar #{target['id']} · {target['name']} · {target['sku']}"
+    app = render(catalog_db, 'products(path)')
+    widget(app.button, edit).click().run()
+    assert widget(app.button, edit)
+    assert [item.value for item in app.subheader] == ['Inspector de producto']
+    assert sum(bool(column.get('button')) for column in app.get('column')[:2]) == 2
+    widget(app.radio, 'Vista de productos').set_value('Lista compacta').run()
+    assert widget(app.text_input, 'SKU').value == target['sku']
+    assert len(app.dataframe[0].value) == len(before)
+    widget(app.text_area, 'Descripción').set_value('No guardar')
+    widget(app.button, 'Cerrar edición').click().run()
+    assert not app.exception and not app.error and not app.success
+    assert widget(app.radio, 'Vista de productos').value == 'Lista compacta'
+    assert widget(app.selectbox, 'Producto para editar').value is None
+    assert len(app.dataframe[0].value) == len(before)
+    assert Catalog(catalog_db).list_products() == before
+    widget(app.selectbox, 'Producto para editar').select_index(1).run()
+    assert widget(app.text_area, 'Descripción').value == target['description']
+
+
 def test_card_edit_rejects_invalid_input_then_controls_customer_availability(catalog_db):
     catalog = Catalog(catalog_db)
     customer = tools(catalog_db)

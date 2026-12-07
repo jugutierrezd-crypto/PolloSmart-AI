@@ -1,5 +1,6 @@
 """Bogotá-period financial widgets and restricted reports."""
 from collections import Counter
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -99,7 +100,9 @@ def history_export(path):
         discard_history_export()
 
     def render(start, end, statuses, search):
-        st.caption('CSV sin nombres, teléfonos, direcciones, observaciones ni otros textos del cliente. Se aplican las fechas y los estados; la búsqueda por cliente solo afecta la vista privada.')
+        st.caption('El CSV incluye todas las páginas de las fechas y estados seleccionados. '
+                   'La búsqueda solo afecta el listado privado. No incluye nombres, teléfonos, direcciones, '
+                   'observaciones ni otros textos del cliente.')
         filters = (start, end, tuple(statuses), search)
         stored = st.session_state.get('order_csv')
         if stored and stored[0] != filters:
@@ -150,17 +153,34 @@ def compare_metrics(periods, rows, title, indicators, unit, *, compare):
                 rows.append((label, start, end, 'Totales', '', name, unit, value))
                 points.append({_PERIOD: label, 'Indicador': name, axis: value})
     if points:
-        st.table(pd.DataFrame(points))
+        st.markdown(f'**{title if compare else title.replace("Comparación de ", "Totales · ")}**')
         if compare:
-            statistics_chart(title, points, {'type': 'bar', 'color': '#C2410C'}, {
-                'x': field(axis, 'quantitative'),
-                'y': field('Indicador'),
-                'yOffset': field(_PERIOD, sort=['Seleccionado', 'Anterior']),
-                'tooltip': [field(_PERIOD), field('Indicador'), field(axis, 'quantitative')],
-                'color': field(_PERIOD, scale={'domain': ['Seleccionado', 'Anterior'],
-                                              'range': ['#C2410C', '#182230']}),
-            })
+            numbers, chart = st.columns(2)
+        else:
+            numbers = st.container()
+        numbers.table(pd.DataFrame(points))
+        if compare:
+            with chart:
+                statistics_chart(title, points, {'type': 'bar', 'color': '#C2410C'}, {
+                    'x': field(axis, 'quantitative'),
+                    'y': field('Indicador'),
+                    'yOffset': field(_PERIOD, sort=['Seleccionado', 'Anterior']),
+                    'tooltip': [field(_PERIOD), field('Indicador'), field(axis, 'quantitative')],
+                    'color': field(_PERIOD, scale={'domain': ['Seleccionado', 'Anterior'],
+                                                  'range': ['#C2410C', '#182230']}),
+                })
 
+
+def period_panels(periods):
+    panels = st.columns(2) if len(periods) == 2 else [st.container()]
+    return zip(panels, periods, strict=True)
+
+
+@contextmanager
+def period_panel(panel, label, start, end):
+    with panel.container(border=True):
+        st.markdown(f'**Período {label.lower()} · {start:%d/%m/%Y} al {end:%d/%m/%Y}**')
+        yield
 
 def sales_view(periods, rows, *, compare):
     st.caption('Ventas completadas por fecha de finalización; pagos recibidos por fecha de registro del cobro. '
@@ -177,23 +197,27 @@ def sales_view(periods, rows, *, compare):
             st.caption(f'{label}: no hay ventas ni pagos registrados.')
     compare_metrics(periods, rows, 'Comparación de ventas completadas y pagos recibidos (COP)',
                     indicators, 'COP', compare=compare)
-    for (label, start, end, _), timeline in zip(periods, timelines):
-        if not timeline:
-            continue
-        daily = [{'Fecha (Bogotá)': day, 'Indicador': name, 'Valor (COP)': amount}
-                 for day, name, amount in timeline]
-        rows.extend((label, start, end, 'Fecha', day, name, 'COP', amount) for day, name, amount in timeline)
-        heading = 'Ventas completadas y pagos recibidos por fecha (COP)'
-        if label == 'Anterior':
-            heading += ' · Período anterior'
-        statistics_chart(heading, daily, {'type': 'point', 'filled': True, 'size': 85}, {
-            'x': field('Fecha (Bogotá)', 'temporal', scale={'type': 'utc'}, axis={'format': '%d/%m/%Y'}),
-            'y': field('Valor (COP)', 'quantitative'),
-            'shape': field('Indicador'), 'color': field('Indicador', scale={'range': ['#C2410C', '#182230']}),
-            'tooltip': [field('Fecha (Bogotá)'), field('Indicador'), field('Valor (COP)', 'quantitative')],
-        })
-        with st.expander(f'Valores por fecha · {label}'):
-            st.table(pd.DataFrame(daily))
+    if not any(timelines):
+        return
+    for (panel, (label, start, end, _)), timeline in zip(period_panels(periods), timelines, strict=True):
+        with period_panel(panel, label, start, end):
+            if not timeline:
+                st.caption('No hay valores por fecha para este período.')
+                continue
+            daily = [{'Fecha (Bogotá)': day, 'Indicador': name, 'Valor (COP)': amount}
+                     for day, name, amount in timeline]
+            rows.extend((label, start, end, 'Fecha', day, name, 'COP', amount) for day, name, amount in timeline)
+            heading = 'Ventas completadas y pagos recibidos por fecha (COP)'
+            if label == 'Anterior':
+                heading += ' · Período anterior'
+            statistics_chart(heading, daily, {'type': 'point', 'filled': True, 'size': 85}, {
+                'x': field('Fecha (Bogotá)', 'temporal', scale={'type': 'utc'}, axis={'format': '%d/%m/%Y'}),
+                'y': field('Valor (COP)', 'quantitative'),
+                'shape': field('Indicador'), 'color': field('Indicador', scale={'range': ['#C2410C', '#182230']}),
+                'tooltip': [field('Fecha (Bogotá)'), field('Indicador'), field('Valor (COP)', 'quantitative')],
+            })
+            with st.expander(f'Valores por fecha · {label}'):
+                st.table(pd.DataFrame(daily))
 
 
 def profitability_view(periods, rows, *, compare):
@@ -246,41 +270,41 @@ def products_view(periods, rows, names):
     st.caption('Unidades de pedidos completados por fecha de finalización. Cero significa que no hay unidades '
                'registradas en esa franja; no mide demanda insatisfecha. Los mapas comparten la misma escala.')
     peak = max((n for _, _, _, report in periods for n in report['sold_by_weekday_hour'].values()), default=1)
-    for label, start, end, report in periods:
-        st.markdown(f'**Período {label.lower()}**')
-        if report['completeness']['incomplete_order_items']:
-            st.warning('Hay líneas históricas incompletas; el ranking y la demanda incluyen solo unidades registradas.')
-        ranked = ranked_products(report)
-        if not ranked:
-            st.caption('No hay unidades vendidas registradas para este período.')
-            continue
-        ranking = []
-        for key, item in ranked:
-            quantity = item['quantity']
-            ranking.append({'Producto': labels[key], 'Unidades': quantity})
-            rows.append((label, start, end, 'Ranking', key, 'Unidades vendidas', 'unidades', quantity))
-        suffix = ' · Período anterior' if label == 'Anterior' else ''
-        statistics_chart('Productos más vendidos (unidades)' + suffix, ranking, {'type': 'bar', 'color': '#C2410C'}, {
-            'x': field('Unidades', 'quantitative'), 'y': field('Producto', sort=[r['Producto'] for r in ranking]),
-            'tooltip': [field('Producto'), field('Unidades', 'quantitative')],
-        })
-        st.table(pd.DataFrame(ranking))
-        heat = []
-        for weekday, day in enumerate(_DAYS):
-            for hour in range(24):
-                slot = f'{hour:02d}:00'
-                quantity = report['sold_by_weekday_hour'].get((weekday, hour), 0)
-                heat.append({'Día': day, 'Hora (Bogotá)': slot, 'Unidades': quantity})
-                rows.append((label, start, end, 'Demanda', f'{day} {slot}', 'Unidades vendidas', 'unidades', quantity))
-        statistics_chart('Demanda por día y hora de Bogotá (unidades vendidas)' + suffix, heat,
-                         'rect', {
-                             'x': field('Día', sort=list(_DAYS)), 'y': field('Hora (Bogotá)'),
-                             'color': field('Unidades', 'quantitative', scale={'scheme': 'oranges', 'domain': [0, peak]}),
-                             'tooltip': [field('Día'), field('Hora (Bogotá)'), field('Unidades', 'quantitative')],
-                         })
-        with st.expander(f'Valores del mapa de demanda · {label}'):
-            table = pd.DataFrame(heat).pivot(index='Hora (Bogotá)', columns='Día', values='Unidades')
-            st.table(table[list(_DAYS)])
+    for panel, (label, start, end, report) in period_panels(periods):
+        with period_panel(panel, label, start, end):
+            if report['completeness']['incomplete_order_items']:
+                st.warning('Hay líneas históricas incompletas; el ranking y la demanda incluyen solo unidades registradas.')
+            ranked = ranked_products(report)
+            if not ranked:
+                st.caption('No hay unidades vendidas registradas para este período.')
+                continue
+            ranking = []
+            for key, item in ranked:
+                quantity = item['quantity']
+                ranking.append({'Producto': labels[key], 'Unidades': quantity})
+                rows.append((label, start, end, 'Ranking', key, 'Unidades vendidas', 'unidades', quantity))
+            suffix = ' · Período anterior' if label == 'Anterior' else ''
+            statistics_chart('Productos más vendidos (unidades)' + suffix, ranking, {'type': 'bar', 'color': '#C2410C'}, {
+                'x': field('Unidades', 'quantitative'), 'y': field('Producto', sort=[r['Producto'] for r in ranking]),
+                'tooltip': [field('Producto'), field('Unidades', 'quantitative')],
+            })
+            st.table(pd.DataFrame(ranking))
+            heat = []
+            for weekday, day in enumerate(_DAYS):
+                for hour in range(24):
+                    slot = f'{hour:02d}:00'
+                    quantity = report['sold_by_weekday_hour'].get((weekday, hour), 0)
+                    heat.append({'Día': day, 'Hora (Bogotá)': slot, 'Unidades': quantity})
+                    rows.append((label, start, end, 'Demanda', f'{day} {slot}', 'Unidades vendidas', 'unidades', quantity))
+            statistics_chart('Demanda por día y hora de Bogotá (unidades vendidas)' + suffix, heat,
+                             'rect', {
+                                 'x': field('Día', sort=list(_DAYS)), 'y': field('Hora (Bogotá)'),
+                                 'color': field('Unidades', 'quantitative', scale={'scheme': 'oranges', 'domain': [0, peak]}),
+                                 'tooltip': [field('Día'), field('Hora (Bogotá)'), field('Unidades', 'quantitative')],
+                             })
+            with st.expander(f'Valores del mapa de demanda · {label}'):
+                table = pd.DataFrame(heat).pivot(index='Hora (Bogotá)', columns='Día', values='Unidades')
+                st.table(table[list(_DAYS)])
 
 
 def cancellations_view(periods, rows, *, compare):
@@ -310,13 +334,14 @@ def statistics(service, start, end, report, names):
     if compare and start.toordinal() > duration:
         previous_end = start - timedelta(days=1)
         previous_start = start - timedelta(days=duration)
-        periods.append(('Anterior', previous_start, previous_end, service.report(previous_start, previous_end)))
+        with st.spinner('Cargando período anterior…'):
+            periods.append(('Anterior', previous_start, previous_end, service.report(previous_start, previous_end)))
     elif compare:
         st.info('El período anterior queda fuera del calendario disponible.')
         compare = False
     st.subheader(category)
     for label, first, last, period_report in periods:
-        st.caption(f'{label}: {first:%d/%m/%Y} al {last:%d/%m/%Y}')
+        st.caption(f'Período {label.lower()}: {first:%d/%m/%Y} al {last:%d/%m/%Y}')
         if period_report['completeness']['completion_date_fallbacks']:
             st.caption(f'{label}: {COMPLETION_FALLBACK_CAPTION}')
     rows = []
@@ -343,8 +368,9 @@ def reports(path, *, finance):
         st.warning('La fecha inicial debe ser anterior o igual a la final.')
         return
     service = Analytics(path)
-    report = service.report(start, end)
-    names = {r['id']: r['name'] for r in Catalog(path).list_products()}
+    with st.spinner('Cargando estadísticas…') if finance else nullcontext():
+        report = service.report(start, end)
+        names = {r['id']: r['name'] for r in Catalog(path).list_products()}
     if finance:
         statistics(service, start, end, report, names)
         with st.expander('Resumen, informes y registro de gastos'):

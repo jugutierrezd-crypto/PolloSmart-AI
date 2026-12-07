@@ -298,9 +298,16 @@ def test_history_refresh_discards_prepared_csv_until_explicitly_prepared_again(r
     assert payloads == [header + row]
     assert [button.label for button in app.button if button.label.startswith('Ver detalle')] == [f'Ver detalle · #{first}']
 
+    click(f'Ver detalle · #{first}')
+    assert any(f'Pedido #{first}' in label for label in values(app.subheader))
+    assert any('Cliente:' in value for value in values(app.text))
+    assert app.get('download_button') and payloads[-1] == header + row
+    exports_before_refresh = list(payloads)
+
     second = order('second', completed='2026-05-18 12:00:00', quantity=2)
     before = snapshot(path)
     click('Actualizar listado')
+    assert any(f'Pedido #{first}' in label for label in values(app.subheader))
     assert {button.label for button in app.button if button.label.startswith('Ver detalle')} == {
         f'Ver detalle · #{first}', f'Ver detalle · #{second}',
     }
@@ -310,16 +317,17 @@ def test_history_refresh_discards_prepared_csv_until_explicitly_prepared_again(r
     assert app.number_input(key='Historial-position').value == 1
     assert snapshot(path) == before
     assert not app.get('download_button')
-    assert payloads == [header + row]
-    app.run()
-    assert not app.exception and not app.get('download_button')
+    assert payloads == exports_before_refresh
+    click('Volver al listado')
+    assert not any('Cliente:' in value for value in values(app.text))
+    assert not app.get('download_button')
 
     click('Preparar CSV sin datos personales')
     assert [button.proto.label for button in app.get('download_button')] == ['Descargar CSV']
     received_header, *received_rows = payloads[-1].splitlines(keepends=True)
     assert received_header == header
     assert sorted(received_rows) == [row, '2026-05-18,COMPLETADO,24690,0,0,24690\n']
-    assert len(payloads) == 2
+    assert len(payloads) == len(exports_before_refresh) + 1
     assert snapshot(path) == before
 
 

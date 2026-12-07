@@ -1,4 +1,5 @@
 """Operations board, cancellation workflow, and private order history."""
+from contextlib import nullcontext
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -28,6 +29,8 @@ PAUSED_LISTING = 'paused-order-listing'
 
 
 def reset_order_filters(view):
+    if view == 'Historial':
+        _close_detail()
     for suffix in FILTERS:
         st.session_state.pop(f'{view}-{suffix}', None)
 
@@ -44,10 +47,11 @@ def route_attention_target():
 
 def preserve_order_filters(page):
     view = st.session_state.get('Pedidos-scope', 'Pedidos') if page == 'Pedidos' else page
-    if page != 'Pedidos' or st.session_state.get('selected_order'):
+    standalone_detail = page == 'Pedidos' and st.session_state.get('selected_order')
+    if page != 'Pedidos' or standalone_detail:
         preserve_widgets('Pedidos-scope')
     for scope in ('Pedidos', PENDING_VIEW, 'Historial'):
-        if scope != view or st.session_state.get('selected_order'):
+        if scope != view or standalone_detail:
             preserve_widgets(*(f'{scope}-{suffix}' for suffix in FILTERS))
 
 
@@ -95,9 +99,16 @@ def card(row, *, now, active_board=False, history=False):
         if row['request_status'] == 'PENDIENTE':
             st.caption('Solicitud de cancelación pendiente')
         action = NEXT_ACTIONS[status] if active_board else 'Ver detalle'
-        if st.button(f'{action} · #{order_id}', key=f'open-{order_id}', type='primary' if active_board else 'secondary'):
-            st.session_state.selected_order = order_id
+        label = f'{action} · #{order_id}'
+        if history:
+            st.button(label, key=f'open-{order_id}', on_click=_open_detail, args=(order_id,))
+        elif st.button(label, key=f'open-{order_id}', type='primary' if active_board else 'secondary'):
+            _open_detail(order_id)
             st.rerun()
+
+
+def _open_detail(order_id):
+    st.session_state.selected_order = order_id
 
 
 def _close_detail():
@@ -212,6 +223,13 @@ def _cancellation_form(restaurant, order, request):
 
 def _reset_page(view):
     st.session_state.pop(f'{view}-position', None)
+    if view == 'Historial':
+        _close_detail()
+
+
+def _turn_history_page(delta):
+    st.session_state['Historial-position'] += delta
+    _close_detail()
 
 
 def _select_date_range(view):
@@ -235,7 +253,7 @@ def orders(path, page, export=None, *, expiry):
     order_id = st.session_state.get('selected_order')
     if page == 'Pedidos' and (not paused or order_id):
         _discard_paused_listing()
-    if order_id:
+    if order_id and page != 'Historial':
         _detail(path, view, order_id)
         return
     if notice := st.session_state.pop('order_notice', None):
@@ -248,6 +266,7 @@ def orders(path, page, export=None, *, expiry):
         st.caption('Desde la confirmación más antigua. Los completados y cancelados están en Historial.')
     elif page == 'Historial':
         st.caption('Por defecto se muestran los completados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
+        st.caption('El listado no muestra datos de contacto. Abre el detalle de un pedido solo cuando lo necesites.')
 
     today = datetime.now(BOGOTA).date()
     snapshot = st.session_state.get(PAUSED_LISTING) if paused else None
@@ -294,7 +313,8 @@ def orders(path, page, export=None, *, expiry):
         st.button('Actualizar listado', on_click=_discard_paused_listing)
     else:
         st.button('Actualizar listado')
-    number = st.number_input('Página', min_value=1, step=1, key=f'{view}-position')
+    page_options = {'on_change': _close_detail} if page == 'Historial' else {}
+    number = st.number_input('Página', min_value=1, step=1, key=f'{view}-position', **page_options)
     if start > end:
         st.warning('La fecha inicial debe ser anterior o igual a la final.')
         return
@@ -315,21 +335,47 @@ def orders(path, page, export=None, *, expiry):
         if snapshot and snapshot['query'] == query:
             pages = snapshot['pages']
         else:
-            pages = [order_page(path, start, end, statuses=group, search=search, method=method,
-                                offset=(number - 1) * 12, size=12, pending_only=pending,
-                                active_board=active_board) for group in groups]
+            with st.spinner('Cargando historial…') if page == 'Historial' else nullcontext():
+                pages = [order_page(path, start, end, statuses=group, search=search, method=method,
+                                    offset=(number - 1) * 12, size=12, pending_only=pending,
+                                    active_board=active_board) for group in groups]
             if paused:
                 st.session_state[PAUSED_LISTING] = {
                     'window': (path, today), 'earliest': earliest, 'query': query,
                     'pages': [([_listing_card_data(row) for row in rows], more) for rows, more in pages],
                 }
+        if page == 'Historial':
+            rows, more = pages[0]
+            selected = order_id if any(row['id'] == order_id for row in rows) else None
+            if not selected:
+                _close_detail()
+            if selected:
+                results, inspector = st.columns([3, 2])
+            else:
+                results = st.container()
+            with results:
+                st.caption(f'Página {number} · {len(rows)} pedidos en esta página')
+                for row in rows:
+                    card(row, now=now, history=True)
+                if not rows:
+                    st.caption('No hay pedidos en esta página con los filtros seleccionados.')
+                if more:
+                    st.caption('Hay más pedidos en la página siguiente.')
+                st.button('Anterior', disabled=number <= 1, on_click=_turn_history_page, args=(-1,))
+                st.button('Siguiente', disabled=not more, on_click=_turn_history_page, args=(1,))
+            if selected:
+                with inspector.container(border=True):
+                    st.caption('Detalle privado · Solo para consulta administrativa')
+                    _detail(path, page, selected)
+            return
+
         columns = st.columns(len(groups)) if len(groups) > 1 else [st.container()]
         for group, column, (rows, more) in zip(groups, columns, pages):
             with column:
                 if layout == 'Tablero':
                     st.subheader(f'{STATES[group[0]][0]} {state_label(group[0])}')
                 for row in rows:
-                    card(row, now=now, active_board=active_board, history=page == 'Historial')
+                    card(row, now=now, active_board=active_board)
                 if not rows:
                     st.caption('No hay pedidos en esta página con los filtros seleccionados.')
                 if more:

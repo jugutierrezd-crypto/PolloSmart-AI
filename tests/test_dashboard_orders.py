@@ -221,7 +221,7 @@ def test_history_cancellation_summary_and_private_detail(board):
                                                  '3005550114', 'Nota sintética reservada') for value in listed)
     assert not app.expander
     app.button(key=f'open-{cancelled}').click().run()
-    assert ids(app) == []
+    assert ids(app) == [cancelled]
     assert app.subheader[0].value == f'Pedido #{cancelled} · Cancelado'
     assert private in [line.value for line in app.text]
     assert f'Cancelación: Problema de inventario · administrador\n{amounts}' in [line.value for line in app.text]
@@ -242,13 +242,37 @@ def test_history_keeps_contact_data_in_cancellation_reason_behind_detail(board):
 
     assert_contact_hidden()
     app.button(key=f'open-{cancelled}').click().run()
-    assert ids(app) == []
+    assert ids(app) == [cancelled]
     assert app.subheader[0].value == f'Pedido #{cancelled} · Cancelado'
     assert [line.value.split('\n')[0] for line in app.text if line.value.startswith('Cancelación:')] == [
+        'Cancelación: administrador · Motivo disponible en el detalle',
         f'Cancelación: {reason} · administrador',
     ]
     next(button for button in app.button if button.label == 'Volver al listado').click().run()
     assert_contact_hidden()
+
+
+def test_history_inspector_keeps_page_and_closes_when_list_context_changes(board):
+    orders = [board.create(state='CANCELADO') for _ in range(13)]
+    app = board.open('Historial')
+    app.multiselect(key='Historial-states').set_value(['CANCELADO']).run()
+    next(button for button in app.button if button.label == 'Siguiente').click().run()
+    first = orders[0]
+    assert ids(app) == [first]
+    app.button(key=f'open-{first}').click().run()
+    assert ids(app) == [first]
+    assert any('Cliente: Persona sintética' in line.value for line in app.text)
+    next(button for button in app.button if button.label == 'Volver al listado').click().run()
+    assert ids(app) == [first]
+    assert app.number_input(key='Historial-position').value == 2
+    assert app.multiselect(key='Historial-states').value == ['CANCELADO']
+    assert not any('Cliente:' in line.value for line in app.text)
+    app.button(key=f'open-{first}').click().run()
+    app.text_input(key='Historial-search').set_value(f'#{orders[-1]}').run()
+    assert ids(app) == [orders[-1]]
+    assert app.number_input(key='Historial-position').value == 1
+    assert not any('Cliente:' in line.value for line in app.text)
+    assert snapshot(board.path) == board.before
 
 
 def test_order_page_bogota_date_boundaries(board, subtests):

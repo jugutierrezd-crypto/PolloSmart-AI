@@ -30,20 +30,23 @@ def _availability(record):
     return 'Disponible' if record['available'] else 'No disponible'
 
 
-def _cards(records):
-    for start in range(0, len(records), 2):
-        for column, record in zip(st.columns(2), records[start:start + 2]):
-            with column.container(border=True):
-                st.caption('📦 Sin imagen: el catálogo no admite fotos de productos.')
-                st.text(record['name'])
-                st.text(f"{record['category']} · SKU: {record['sku']}")
-                st.text(_availability(record))
-                st.text(f"Precio: {cop(record['price'])} · Costo directo: {cop(record['cost'])}")
-                st.text(record['description'] or 'Sin descripción')
-                # Button labels support Markdown images; catalog text must stay literal.
-                label = _product_label(record).replace('\\', '\\\\').replace('!', '\\!').replace('[', '\\[')
-                st.button(f'Editar {label}', key=f"catalog-edit-{record['id']}",
-                          on_click=_select_product, args=(record['id'],))
+def _cards(records, *, paired):
+    columns = iter(())
+    for index, record in enumerate(records):
+        if paired and index % 2 == 0:
+            columns = iter(st.columns(2))
+        column = next(columns) if paired else st
+        with column.container(border=True):
+            st.caption('📦 Sin imagen: el catálogo no admite fotos de productos.')
+            st.text(record['name'])
+            st.text(f"{record['category']} · SKU: {record['sku']}")
+            st.text(_availability(record))
+            st.text(f"Precio: {cop(record['price'])} · Costo directo: {cop(record['cost'])}")
+            st.text(record['description'] or 'Sin descripción')
+            # Button labels support Markdown images; catalog text must stay literal.
+            label = _product_label(record).replace('\\', '\\\\').replace('!', '\\!').replace('[', '\\[')
+            st.button(f'Editar {label}', key=f"catalog-edit-{record['id']}",
+                      on_click=_select_product, args=(record['id'],))
 
 
 def _compact_list(records):
@@ -114,18 +117,29 @@ def products(path):
     by_id = {record['id']: record for record in records}
     if st.session_state.get(_SELECTION) not in by_id:
         st.session_state.pop(_SELECTION, None)
-    selected = st.selectbox(
-        'Producto para editar', [None, *by_id], key=_SELECTION,
-        format_func=lambda product_id: 'Crear producto' if product_id is None else _product_label(by_id[product_id]),
-    )
-    if selected is not None:
-        _editor(catalog, by_id[selected])
+    contextual = st.session_state.get(_SELECTION) is not None
+    if contextual:
+        catalog_panel, inspector = st.columns([3, 2])
     else:
-        with st.expander('Crear producto', expanded=not records):
-            _editor(catalog, None)
+        catalog_panel, inspector = st.container(), st.container()
 
-    if records:
-        if mode == _VISUAL:
-            _cards(records)
+    with catalog_panel:
+        if records:
+            if mode == _VISUAL:
+                _cards(records, paired=not contextual)
+            else:
+                _compact_list(records)
+
+    with inspector:
+        if contextual:
+            st.subheader('Inspector de producto')
+        selected = st.selectbox(
+            'Producto para editar', [None, *by_id], key=_SELECTION,
+            format_func=lambda product_id: 'Crear producto' if product_id is None else _product_label(by_id[product_id]),
+        )
+        if selected is not None:
+            st.button('Cerrar edición', on_click=_select_product, args=(None,))
+            _editor(catalog, by_id[selected])
         else:
-            _compact_list(records)
+            with st.expander('Crear producto', expanded=not records):
+                _editor(catalog, None)

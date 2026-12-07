@@ -62,6 +62,14 @@ def test_sales_comparison_and_csv_follow_filters(statistics):
     ]
     _, comparison = charts(app)['Comparación de ventas completadas y pagos recibidos (COP)']
     assert [row['Valor (COP)'] for row in comparison] == [24690, 1234, 12345, 0]
+    assert [caption.value for caption in app.caption
+            if caption.value.startswith(('Período seleccionado:', 'Período anterior:'))] == [
+        'Período seleccionado: 18/05/2026 al 18/05/2026',
+        'Período anterior: 17/05/2026 al 17/05/2026',
+    ]
+    table, = [t for t in app.table if t.value.to_dict('records') == comparison]
+    metric_columns = [c for c in app.get('column') if table in c.get('table')]
+    assert len(metric_columns) == 1 and not metric_columns[0].get('vega_lite_chart')
     assert all(row['origen'] == 'SQLite (datos reales)' and row['vista'] == 'Ventas' for row in downloads[-1])
     assert [(row['indicador'], row['unidad'], row['valor']) for row in downloads[-1][:4]] == [
         ('Ventas completadas', 'COP', '24690'), ('Pagos recibidos', 'COP', '1234'),

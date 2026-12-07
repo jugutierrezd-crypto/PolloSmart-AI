@@ -24,7 +24,7 @@ async def handle(update, context):
     reply = await conversation.respond(sender.id, context.user_data, message=message.text or '',
                                        callback=query.data if query else None,
                                        first_name=getattr(sender, 'first_name', None))
-    await message.reply_text(reply.text, reply_markup=inline(reply.buttons) if reply.buttons else HOME)
+    await message.reply_text(reply.text, reply_markup=inline(reply.buttons, reply.layout) if reply.buttons else HOME)
 
 
 async def handle_error(update, context):

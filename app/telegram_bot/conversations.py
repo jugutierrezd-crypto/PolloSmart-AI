@@ -11,6 +11,9 @@ from app.telegram_bot.messages import (HELP, PROMPTS, Reply, cart_text, confirma
 from app.tools.customer_tools import CustomerTools
 
 FIELDS = ('name', 'phone', 'address', 'notes', 'payment')
+PAGE, EDITABLE = 8, 12  # Products per page; cart lines with edit buttons.
+MENU, CART, HOME = ('🍗 Ver carta', 'menu:0'), ('🛒 Mi carrito', 'cart:0'), ('🏠 Inicio', 'home:0')
+STOP = ('❌ Cancelar compra', 'stop:0')
 DEFAULTS = ('Nombre', '1234567', 'Calle 1', '', 'efectivo')
 BUTTONS = {'Ver carta': '/menu', 'Realizar pedido': '/pedido', 'Ver carrito': '/carrito',
            'Consultar mis pedidos': '/mispedidos', 'Cancelar pedido': '/cancelar', 'Ayuda': '/ayuda'}
@@ -43,30 +46,66 @@ class CustomerConversation:
     def skill(self, name):
         return self.skills[name]['message']
 
-    def menu(self, tools, page=0):
+    def home(self):
+        return Reply('🏠 ¿Qué querés hacer?', (MENU, CART, ('📦 Mis pedidos', 'mine:0'), ('ℹ️ Ayuda', 'help:0')),
+                     (2, 2))
+
+    def categories(self, tools):
+        names = list(dict.fromkeys(p['category'] for p in tools.products()))
+        if not names:
+            return Reply('Por ahora no hay productos disponibles. Probá más tarde.', (HOME,))
+        buttons = tuple((name[:40], f'cat:{index}:0') for index, name in enumerate(names))
+        layout = (2,) * (len(buttons) // 2) + (1,) * (len(buttons) % 2) + (2,)
+        return Reply(f"{self.skill('carta')}\nElegí una categoría:", buttons + (CART, HOME), layout)
+
+    def menu(self, tools, category=0, page=0):
         products = tools.products()
-        visible = products[page * 8:page * 8 + 8]
+        names = list(dict.fromkeys(p['category'] for p in products))
+        if not 0 <= category < len(names):
+            return self.categories(tools)  # The catalog changed since the button was sent.
+        items = [p for p in products if p['category'] == names[category]]
+        visible = items[page * PAGE:page * PAGE + PAGE]
         if not visible:
-            return Reply('No hay más productos disponibles.')
+            return self.categories(tools)
         buttons = [(f"Agregar {p['name'][:40]}", f"add:{p['id']}:1") for p in visible]
+        pages = []
         if page:
-            buttons.append(('Anterior', f'menu:{page - 1}'))
-        if (page + 1) * 8 < len(products):
-            buttons.append(('Siguiente', f'menu:{page + 1}'))
-        return Reply(self.skill('carta') + '\n' + '\n'.join(
-            f"• {p['name'][:80]}: {cop(p['price'])} — {p['description'][:100]}" for p in visible), tuple(buttons))
+            pages.append(('⬅️ Anterior', f'cat:{category}:{page - 1}'))
+        if (page + 1) * PAGE < len(items):
+            pages.append(('Siguiente ➡️', f'cat:{category}:{page + 1}'))
+        layout = (1,) * len(buttons) + ((len(pages),) if pages else ()) + (2,)
+        return Reply(f"{self.skill('carta')} · {names[category][:40]}\n" + '\n'.join(
+            f"• {p['name'][:80]}: {cop(p['price'])} — {p['description'][:100]}" for p in visible),
+            tuple(buttons + pages) + (('↩️ Categorías', 'menu:0'), CART), layout)
 
     def cart(self, tools, cart=None):
         cart = cart if cart is not None else tools.cart()
         if not cart or not cart['items']:
-            return Reply('🛒 Tu carrito está vacío. Usá /menu para ver qué podés agregar.')
-        return Reply(cart_text(cart), (('Finalizar pedido', f"checkout:{cart['id']}"),))
+            return Reply('🛒 Tu carrito está vacío. Usá /menu para ver qué podés agregar.', (MENU, HOME), (2,))
+        editable = cart['items'][:EDITABLE]
+        buttons = tuple(button for i in editable for button in (
+            (f"➖ {i['name'][:24]}", f"dec:{i['product_id']}"), ('➕', f"inc:{i['product_id']}"),
+            ('🗑️', f"del:{i['product_id']}")))
+        return Reply(cart_text(cart), buttons + (
+            ('✅ Finalizar pedido', f"checkout:{cart['id']}"), ('🍗 Seguir pidiendo', 'menu:0'), HOME),
+            (3,) * len(editable) + (1, 2))
+
+    def step(self, tools, session, action, product_id):
+        cart = tools.cart()
+        item = next((i for i in cart['items'] if i['product_id'] == product_id), None) if cart else None
+        if item is None:
+            return self.cart(tools, cart)
+        quantity = item['quantity'] + (1 if action == 'inc' else -1)
+        if action == 'del' or quantity < 1:
+            return self.edit(tools, session, 'remove', product_id)
+        return self.edit(tools, session, 'set', product_id, quantity)
 
     def prompt(self, field):
         message = {'name': self.skill('datos'), 'address': self.skill('domicilio'), **PROMPTS}[field]
         if field == 'payment':
-            return Reply(message, (('Efectivo', 'payment:efectivo'), ('Transferencia', 'payment:transferencia')))
-        return Reply(message)
+            return Reply(message, (('💵 Efectivo', 'payment:efectivo'), ('🏦 Transferencia', 'payment:transferencia'),
+                                   STOP), (2,))
+        return Reply(message, (STOP,))
 
     def checkout(self, tools, session, order_id=None):
         cart = tools.cart()
@@ -95,7 +134,8 @@ class CustomerConversation:
         return Reply(f'📋 Revisá tu pedido\n\n{cart_text(cart)}\n\nNombre: {name}\nTeléfono: {phone}\nDirección: {address}'
                      f'\nObservaciones: {notes or "Sin observaciones"}\nMétodo de pago: {payment} '
                      '(pago pendiente)\n\nConfirmá solo si todos los datos son correctos.',
-                     (('Confirmar pedido', f"confirm:{cart['id']}:{checkout['key']}"),))
+                     (('Confirmar pedido', f"confirm:{cart['id']}:{checkout['key']}"),
+                      ('✏️ Modificar carrito', 'cart:0'), STOP), (1, 2))
 
     def edit(self, tools, session, mode, product_id, quantity=0):
         if not 1 <= quantity <= 99 and mode != 'remove':
@@ -131,11 +171,12 @@ class CustomerConversation:
                       'Compartí los datos de entrega solo cuando el bot los solicite.' if self.provider else '')
             return Reply(greeting(first_name, self.skill('atencion')) + notice)
         if command == '/menu':
-            return self.menu(tools)
+            return self.categories(tools)
         if command == '/pedido':
             draft = tools.create_draft()
-            menu = self.menu(tools)
-            return Reply(f"🛒 Empezamos tu pedido #{draft['id']}. {self.skill('pedidos')}\n\n{menu.text}", menu.buttons)
+            menu = self.categories(tools)
+            return Reply(f"🛒 Empezamos tu pedido #{draft['id']}. {self.skill('pedidos')}\n\n{menu.text}",
+                         menu.buttons, menu.layout)
         if command == '/carrito':
             return self.cart(tools)
         if command == '/mispedidos':
@@ -152,7 +193,7 @@ class CustomerConversation:
             buttons = (('Descartar borrador', f"discard:{cart['id']}"),) if cart else ()
             return Reply(self.skill('cancelaciones'), buttons)
         if command == '/ayuda':
-            return Reply(HELP)
+            return Reply(HELP, (HOME,))
         if command == '/finalizar':
             return self.checkout(tools, session)
         return Reply(self.skill('seguridad'))
@@ -174,10 +215,28 @@ class CustomerConversation:
             if any(p['id'] == int(match[1]) for p in tools.products()):
                 return self.edit(tools, session, 'add', int(match[1]), int(match[2]))
             return Reply('Ese producto ya no está disponible.')
+        if match := re.fullmatch(r'cat:([0-9]{1,3}):([0-9]{1,3})', data):
+            session.pop('checkout', None)
+            return self.menu(tools, int(match[1]), int(match[2]))
+        if match := re.fullmatch(r'(inc|dec|del):([0-9]{1,19})', data):
+            return self.step(tools, session, match[1], int(match[2]))
+        if match := re.fullmatch(r'(home|cart|help|mine|stop):0', data):
+            session.pop('checkout', None)
+            if match[1] == 'cart':
+                return self.cart(tools)
+            if match[1] == 'help':
+                return Reply(HELP, (HOME,))
+            if match[1] == 'mine':
+                return self.listing(tools)
+            if match[1] == 'stop':
+                cart = self.cart(tools)
+                return Reply('Compra cancelada. Tu carrito sigue guardado.\n\n' + cart.text, cart.buttons, cart.layout)
+            return self.home()
         if match := re.fullmatch(r'(menu|checkout|discard|status|orders):([0-9]{1,19})', data):
             action, number = match[1], int(match[2])
             if action == 'menu':
-                return self.menu(tools, number)
+                session.pop('checkout', None)
+                return self.categories(tools)  # Also answers buttons from the old flat menu.
             if action == 'checkout':
                 return self.checkout(tools, session, number)
             if action == 'status':
@@ -226,7 +285,7 @@ class CustomerConversation:
                 intent = None  # Intent provider is optional; do not log raw errors or message content.
             if intent:
                 if intent['action'] == 'menu':
-                    return self.menu(tools)
+                    return self.categories(tools)
                 if intent['action'] == 'help':
                     return Reply(HELP)
                 if intent['action'] == 'cart':

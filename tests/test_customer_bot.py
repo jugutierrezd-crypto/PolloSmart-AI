@@ -34,7 +34,8 @@ def preview(chatbot, session, *, sender=123, name='Ana', payment='efectivo'):
     for field in (name, '+57 3011234567', 'Calle 7 # 88', 'Sin observaciones'):
         assert not talk(field).text.startswith('Ingresá')
     result = send(chatbot, session, sender=sender, callback='payment:' + payment)
-    assert len(result.buttons) == 1 and result.buttons[0][0] == 'Confirmar pedido'
+    assert result.buttons[0][0] == 'Confirmar pedido' and result.buttons[1:] == (
+        ('✏️ Modificar carrito', 'cart:0'), ('❌ Cancelar compra', 'stop:0'))
     return result
 
 
@@ -63,7 +64,8 @@ def test_greeting_and_real_telegram_sender_without_network(bot):
 def test_live_catalog_and_button(bot):
     service, chatbot = bot
     service.update_product_prices(1, 43000, 22000)
-    result = send(chatbot, {}, '/menu')
+    assert ('Pollos', 'cat:0:0') in send(chatbot, {}, '/menu').buttons
+    result = send(chatbot, {}, callback='cat:0:0')
     assert 'Pollo entero: 43.000 COP' in result.text
     assert ('Agregar Pollo entero', 'add:1:1') in result.buttons
     assert 'Total: 48.000 COP' in send(chatbot, {}, callback='add:1:1').text
@@ -158,7 +160,7 @@ def test_reenabled_product_is_selectable_without_rewriting_historical_order(bot)
     catalog = Catalog(service.path)
     catalog.update_product(product_id, available=False)
     add = f'add:{product_id}:1'
-    assert add not in dict(send(chatbot, state, '/menu').buttons).values()
+    assert add not in dict(send(chatbot, state, callback='cat:0:0').buttons).values()
     assert send(chatbot, state, callback=add).text == 'Ese producto ya no está disponible.'
     assert (service.get_order(1), service.history(1)) == saved
     customer = CustomerTools(chatbot.orders, 123)
@@ -166,7 +168,7 @@ def test_reenabled_product_is_selectable_without_rewriting_historical_order(bot)
 
     catalog.update_product(product_id, available=True)
 
-    menu = send(chatbot, state, '/menu')
+    menu = send(chatbot, state, callback='cat:0:0')
     assert ('Agregar Pollo entero', add) in menu.buttons
     assert 'Total: 44.000 COP' in send(chatbot, state, callback=add).text
     cart = customer.cart()
@@ -295,3 +297,43 @@ def test_personal_greeting_and_readable_statuses(bot):
     send(chatbot, state, callback=preview(chatbot, state).buttons[0][1])
     assert send(chatbot, state, '/estado 1').text.startswith('Pedido #1 · ⏳ En espera · ')
     assert 'EN_ESPERA' not in send(chatbot, state, '/mispedidos').text
+
+
+def test_categories_cart_buttons_and_navigation(bot):
+    _, chatbot = bot
+    state = {}
+    menu = send(chatbot, state, '/menu')
+    assert [label for label, _ in menu.buttons[:4]] == ['Pollos', 'Combos', 'Acompañamientos', 'Bebidas']
+    assert menu.layout == (2, 2, 2)
+    drinks = send(chatbot, state, callback='cat:3:0')
+    assert 'Gaseosa personal: 5.000 COP' in drinks.text and 'Pollo entero' not in drinks.text
+    assert drinks.buttons[-2:] == (('↩️ Categorías', 'menu:0'), ('🛒 Mi carrito', 'cart:0'))
+    assert send(chatbot, state, callback='cat:9:0').text.endswith('Elegí una categoría:')
+    assert send(chatbot, state, callback='menu:1').text.endswith('Elegí una categoría:')
+
+    send(chatbot, state, '2 pollos enteros')
+    cart = send(chatbot, state, callback='inc:1')
+    assert '• 3 × Pollo entero' in cart.text
+    assert cart.buttons[:3] == (('➖ Pollo entero', 'dec:1'), ('➕', 'inc:1'), ('🗑️', 'del:1'))
+    assert cart.layout == (3, 1, 2)
+    assert '• 2 × Pollo entero' in send(chatbot, state, callback='dec:1').text
+    send(chatbot, state, callback='dec:1')
+    assert send(chatbot, state, callback='dec:1').text.startswith('🛒 Tu carrito está vacío.')
+    send(chatbot, state, '1 pollo entero')
+    assert send(chatbot, state, callback='del:1').text.startswith('🛒 Tu carrito está vacío.')
+    assert send(chatbot, state, callback='inc:1').text.startswith('🛒 Tu carrito está vacío.')
+
+    send(chatbot, state, '1 pollo entero')
+    send(chatbot, state, '/finalizar')
+    assert 'checkout' in state
+    stopped = send(chatbot, state, callback='stop:0')
+    assert stopped.text.startswith('Compra cancelada. Tu carrito sigue guardado.')
+    assert 'checkout' not in state and '• 1 × Pollo entero' in stopped.text
+    assert send(chatbot, state, callback='home:0').layout == (2, 2)
+    assert send(chatbot, state, callback='help:0').buttons == (('🏠 Inicio', 'home:0'),)
+
+
+def test_inline_keyboard_rows():
+    from app.telegram_bot.keyboards import inline
+    keyboard = inline((('a', '1'), ('b', '2'), ('c', '3'), ('d', '4')), (2,))
+    assert [[key.text for key in row] for row in keyboard.inline_keyboard] == [['a', 'b'], ['c'], ['d']]

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 class Reply:
     text: str
     buttons: tuple[tuple[str, str], ...] = ()
+    layout: tuple[int, ...] = ()  # Buttons per row; the rest go one per row.
 
 
 HELP = ('ℹ️ Así podés usar el bot:\n'

@@ -8,5 +8,10 @@ HOME = ReplyKeyboardMarkup([
 ], resize_keyboard=True, is_persistent=True)
 
 
-def inline(buttons):
-    return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=data)] for label, data in buttons])
+def inline(buttons, layout=()):
+    keys = [InlineKeyboardButton(label, callback_data=data) for label, data in buttons]
+    rows, start = [], 0
+    for size in layout:
+        rows.append(keys[start:start + size])
+        start += size
+    return InlineKeyboardMarkup([row for row in rows if row] + [[key] for key in keys[start:]])

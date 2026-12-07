@@ -177,12 +177,53 @@ def _detail(path, page, order_id):
         amounts = _cancellation_amounts(cancellation['order_value'], cancellation['incurred_cost'],
                                         cancellation['refunded'])
         st.text(f"Cancelación: {cancellation['reason']} · {cancellation['actor']}\n{amounts}")
+    _payment_form(restaurant, order)  # Also in Historial: cash is usually collected on delivery.
     if page == 'Historial':
         return
     next_status = NEXT_STATUS.get(status)
     if page == 'Pedidos' and next_status:
         _transition_form(restaurant, order_id, status, next_status)
     _cancellation_form(restaurant, order, request)
+
+
+PAYMENT_METHODS = ('efectivo', 'transferencia')
+
+
+def received_total(order):
+    return sum(p['amount'] for p in order['payments'] if p['status'] == 'RECIBIDO')
+
+
+def _payment_form(restaurant, order):
+    """Record money the restaurant already received; it never charges anything."""
+    if order['status'] in ('BORRADOR', 'CANCELADO'):
+        return
+    order_id, received = order['id'], received_total(order)
+    due = order['total'] - received
+    st.subheader('Pago recibido')
+    st.text(f"Recibido: {cop(received)} · Saldo pendiente: {cop(due)}")
+    if due <= 0:
+        st.caption('El pedido ya está pagado por completo.')
+        return
+    chosen = order['payment_method'] if order['payment_method'] in PAYMENT_METHODS else PAYMENT_METHODS[0]
+    with st.form(f'payment-{order_id}-{due}'):  # The balance in the key resets the defaults after each record.
+        st.caption('Registrá solo dinero que ya recibiste. Esto no cobra ni mueve dinero.')
+        method = st.selectbox('Método con el que pagó', PAYMENT_METHODS, index=PAYMENT_METHODS.index(chosen))
+        amount = st.number_input('Monto recibido (COP)', min_value=1, max_value=due, value=due, step=100)
+        confirmed = st.checkbox('Confirmo que el dinero ya se recibió')
+        if not st.form_submit_button('Registrar pago recibido', type='primary'):
+            return
+        if not confirmed:
+            st.error('Confirmá que el dinero ya se recibió.')
+            return
+        try:
+            restaurant.register_payment(order_id, method, int(amount))
+        except ValueError:
+            st.error('No se pudo registrar. Revisá que el monto no supere el saldo y que el pedido siga vigente.')
+        else:
+            st.session_state.order_notice = ('Pago registrado: el pedido quedó pagado por completo.'
+                                             if amount == due else f'Pago registrado. Saldo pendiente: '
+                                                                   f'{cop(due - int(amount))}.')
+            st.rerun()
 
 
 def _transition_form(restaurant, order_id, status, next_status):

@@ -119,8 +119,8 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 | Página | Qué muestra |
 |---|---|
 | Inicio | Ventas y utilidad de hoy, pedidos activos, alerta de **pedidos nuevos** y cola de **pedidos que requieren atención** (demorados o con solicitud de cancelación). Se actualiza cada 20 s. |
-| Pedidos | Tablero por estado con acciones de estado, cancelación y solicitudes. Cada tarjeta distingue **método elegido** de **pago recibido**. |
-| Historial | Pedidos completados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. |
+| Pedidos | Tablero por estado con acciones de estado, cancelación y solicitudes. Cada tarjeta distingue **método elegido** de **pago recibido**; el detalle tiene **Registrar pago recibido** (total o parcial, sin superar el saldo). |
+| Historial | Pedidos completados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. En el detalle se puede registrar el pago de un pedido completado. |
 | Productos | Alta y edición de productos; botón **Marcar agotado / Volver a ofrecer**. Los cambios aplican a pedidos futuros. |
 | Estadísticas | Ventas, rentabilidad, productos y cancelaciones por período, comparación con el período anterior, registro de gastos y CSV sin datos personales. |
 | Asistente IA | Vista de lo que se podrá preguntar; todavía no está conectado. |
@@ -184,16 +184,15 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (546 pruebas y 143 subpruebas, offline):
+**Implementado y probado** (559 pruebas y 143 subpruebas, offline):
 
 - Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
-- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
+- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
 - Avisos de Telegram persistentes, sin duplicar eventos, con reintentos.
 - Base de demostración FICTICIA de un mes y verificación independiente de las cifras.
 
 **Pendiente:**
 
-- **Registrar pagos recibidos desde el panel:** el servicio lo permite (`register_payment`), pero no hay pantalla; hoy los pedidos quedan «Pago pendiente».
 - Recibir el comprobante de transferencia en el bot (hoy solo procesa texto).
 - Unificar los nombres de estado entre panel («En proceso», «Enviado», «Completado») y bot («En preparación», «En camino», «Entregado»).
 - Agente administrativo (vista Asistente IA) y evaluación con un modelo real.

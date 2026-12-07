@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from app.agents.customer.provider import load_skills, validate_intent
 from app.services.customer_orders import checkout_details
-from app.telegram_bot.messages import HELP, PROMPTS, Reply, cart_text, cop, order_text
+from app.telegram_bot.messages import (HELP, PROMPTS, Reply, cart_text, confirmation_text, cop, greeting,
+                                       order_text)
 from app.tools.customer_tools import CustomerTools
 
 FIELDS = ('name', 'phone', 'address', 'notes', 'payment')
@@ -58,7 +59,7 @@ class CustomerConversation:
     def cart(self, tools, cart=None):
         cart = cart if cart is not None else tools.cart()
         if not cart or not cart['items']:
-            return Reply('Tu carrito está vacío. Usá /menu para ver qué podés agregar.')
+            return Reply('🛒 Tu carrito está vacío. Usá /menu para ver qué podés agregar.')
         return Reply(cart_text(cart), (('Finalizar pedido', f"checkout:{cart['id']}"),))
 
     def prompt(self, field):
@@ -91,9 +92,9 @@ class CustomerConversation:
             return self.prompt(FIELDS[len(fields)])
         name, phone, address, notes, payment = fields
         cart = checkout['cart']
-        return Reply(f'{cart_text(cart)}\nNombre: {name}\nTeléfono: {phone}\nDirección: {address}'
+        return Reply(f'📋 Revisá tu pedido\n\n{cart_text(cart)}\n\nNombre: {name}\nTeléfono: {phone}\nDirección: {address}'
                      f'\nObservaciones: {notes or "Sin observaciones"}\nMétodo de pago: {payment} '
-                     '(pago pendiente)\nConfirmá solo si todos los datos son correctos.',
+                     '(pago pendiente)\n\nConfirmá solo si todos los datos son correctos.',
                      (('Confirmar pedido', f"confirm:{cart['id']}:{checkout['key']}"),))
 
     def edit(self, tools, session, mode, product_id, quantity=0):
@@ -120,7 +121,7 @@ class CustomerConversation:
             buttons += (('Pedidos anteriores', f"orders:{orders[-1]['id']}"),)
         return Reply('\n'.join(order_text(o) for o in orders), buttons)
 
-    def command(self, tools, session, message):
+    def command(self, tools, session, message, first_name=None):
         command, _, args = message.partition(' ')
         command = command.split('@', 1)[0].lower()
         if command != '/finalizar':
@@ -128,13 +129,13 @@ class CustomerConversation:
         if command == '/start':
             notice = ('\nModo inteligente: algunos mensajes libres pueden enviarse al proveedor configurado. '
                       'Compartí los datos de entrega solo cuando el bot los solicite.' if self.provider else '')
-            return Reply(self.skill('atencion') + notice)
+            return Reply(greeting(first_name, self.skill('atencion')) + notice)
         if command == '/menu':
             return self.menu(tools)
         if command == '/pedido':
             draft = tools.create_draft()
             menu = self.menu(tools)
-            return Reply(f"Borrador #{draft['id']}. {self.skill('pedidos')}\n\n{menu.text}", menu.buttons)
+            return Reply(f"🛒 Empezamos tu pedido #{draft['id']}. {self.skill('pedidos')}\n\n{menu.text}", menu.buttons)
         if command == '/carrito':
             return self.cart(tools)
         if command == '/mispedidos':
@@ -165,7 +166,7 @@ class CustomerConversation:
                 session.pop('checkout', None)
             else:
                 order = tools.confirm_order(order_id, key)
-            return Reply(f"Confirmación registrada para el pedido #{order_id}. Estado actual: {order['status']}.")
+            return Reply(confirmation_text(order_id, order['status']))
         if match := re.fullmatch(r'payment:(efectivo|transferencia)', data):
             if len(session.get('checkout', {}).get('fields', [])) == 4:
                 return self.collect(session, match[1])
@@ -189,7 +190,7 @@ class CustomerConversation:
                     result = tools.discard_draft(number)
                     session.pop('checkout', None)
                     return Reply(result)
-        return Reply('Ese botón ya no está vigente. Usá /ayuda o volvé a abrir el menú.')
+        return Reply('Ese botón ya venció. Abrí /menu o /carrito para seguir.')
 
     async def natural(self, tools, session, message):
         query = normalized(message)
@@ -237,7 +238,7 @@ class CustomerConversation:
             return Reply('No pude identificar ese producto. Usá /menu o indicá el nombre de la carta.')
         return Reply(self.skill('seguridad'))
 
-    async def respond(self, sender, session, *, message='', callback=None):
+    async def respond(self, sender, session, *, message='', callback=None, first_name=None):
         tools = CustomerTools(self.orders, sender)
         try:
             if callback is not None:
@@ -246,13 +247,13 @@ class CustomerConversation:
             if len(message) > 500:
                 return Reply('El mensaje es demasiado largo. Usá hasta 500 caracteres.')
             if message.startswith('/') or message in BUTTONS:
-                return self.command(tools, session, BUTTONS.get(message, message))
+                return self.command(tools, session, BUTTONS.get(message, message), first_name)
             if 'checkout' in session:
                 if not message:
                     return Reply('Escribí el dato solicitado o usá /carrito para volver.')
                 return self.collect(session, message)
             if alias := ALIASES.get(normalized(message)):
-                return self.command(tools, session, alias)
+                return self.command(tools, session, alias, first_name)
             return await self.natural(tools, session, message)
         except ValueError as error:
             explanation = str(error)

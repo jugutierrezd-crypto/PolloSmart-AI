@@ -47,7 +47,7 @@ def test_greeting_and_real_telegram_sender_without_network(bot):
                              effective_message=SimpleNamespace(text='/start', reply_text=reply_text))
     ctx = SimpleNamespace(bot_data={'conversation': chatbot}, user_data={})
     asyncio.run(handle(update, ctx))
-    assert reply_text.await_args.args == ('¡Hola! Bienvenido a PolloSmart. ¿En qué te podemos ayudar?',)
+    assert reply_text.await_args.args[0].startswith('¡Hola! Te damos la bienvenida a PolloSmart')
     update.effective_message.text = '/pedido'
     chat.type = 'group'
     reply_text.reset_mock()
@@ -72,14 +72,14 @@ def test_live_catalog_and_button(bot):
 def test_draft_cart_changes_and_python_calculation(bot):
     service, chatbot = bot
     state = {}
-    assert send(chatbot, state, '/pedido').text.startswith('Borrador #1.')
-    assert send(chatbot, state, '/pedido').text.startswith('Borrador #1.')
+    assert send(chatbot, state, '/pedido').text.startswith('🛒 Empezamos tu pedido #1.')
+    assert send(chatbot, state, '/pedido').text.startswith('🛒 Empezamos tu pedido #1.')
     assert send(chatbot, state, '/mispedidos').text == 'No encontré más pedidos confirmados.'
     assert service.current_orders() == []
     assert '¿A cuál producto te referís?' in send(chatbot, state, '2 pollo').text
     assert 'Total: 83.000 COP' in send(chatbot, state, '2 pollos enteros').text
     assert 'Total: 122.000 COP' in send(chatbot, state, 'cambiar a 3 pollos enteros').text
-    assert send(chatbot, state, 'quitar pollo entero').text.startswith('Tu carrito está vacío.')
+    assert send(chatbot, state, 'quitar pollo entero').text.startswith('🛒 Tu carrito está vacío.')
     assert service.get_order(1)['items'] == []
 
 
@@ -111,11 +111,11 @@ def test_confirmation_duplicate_and_restart(bot):
     state = {}
     summary = preview(chatbot, state, payment='transferencia')
     key = summary.buttons[0][1]
-    expected = 'Confirmación registrada para el pedido #1. Estado actual: EN_ESPERA.'
+    expected = '✅ ¡Listo! Recibimos tu pedido #1.\nEstado: ⏳ En espera. Te avisamos cuando cambie.'
     assert send(chatbot, state, callback=key).text == expected
     restarted = CustomerConversation(CustomerOrders(Restaurant(service.path), 9500))
     assert send(restarted, {}, callback=key).text == expected
-    assert send(restarted, {}, '/mispedidos').text == 'Pedido #1 · EN_ESPERA · 83.000 COP'
+    assert send(restarted, {}, '/mispedidos').text == 'Pedido #1 · ⏳ En espera · 83.000 COP'
     order = service.get_order(1)
     assert (order['status'], order['payment_method'], order['payment_status'], order['payments']) == (
         'EN_ESPERA', 'transferencia', 'PENDIENTE', [])
@@ -150,7 +150,7 @@ def test_reenabled_product_is_selectable_without_rewriting_historical_order(bot)
     service, chatbot = bot
     state = {}
     button = preview(chatbot, state).buttons[0][1]
-    assert send(chatbot, state, callback=button).text == 'Confirmación registrada para el pedido #1. Estado actual: EN_ESPERA.'
+    assert send(chatbot, state, callback=button).text.startswith('✅ ¡Listo! Recibimos tu pedido #1.')
     for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
         service.update_status(1, status, actor='administrador')
     saved = service.get_order(1), service.history(1)
@@ -196,8 +196,8 @@ def test_ownership_and_isolated_interleaved_conversations(bot):
     assert service.get_order(1) == original
     # /estado and /cancelar exit the current form; reload the second checkout to get a fresh confirmation.
     assert 'resumen venció' in send(chatbot, second, callback=b.buttons[0][1], sender=456).text
-    assert 'EN_ESPERA' in send(chatbot, first, callback=a.buttons[0][1]).text
-    assert 'EN_ESPERA' in send(chatbot, second, callback=preview(chatbot, second, sender=456, name='Beatriz').buttons[0][1], sender=456).text
+    assert 'En espera' in send(chatbot, first, callback=a.buttons[0][1]).text
+    assert 'En espera' in send(chatbot, second, callback=preview(chatbot, second, sender=456, name='Beatriz').buttons[0][1], sender=456).text
     assert service.get_order(1)['customer_name'] == 'Ana'
     assert service.get_order(2)['customer_name'] == 'Beatriz'
 
@@ -283,3 +283,15 @@ def test_application_builder_is_offline(bot):
     assert app.bot_data['conversation'].provider is None
     assert app.update_processor.max_concurrent_updates == 1
     assert [type(handler).__name__ for handler in app.handlers[0]] == ['CallbackQueryHandler', 'MessageHandler']
+
+
+def test_personal_greeting_and_readable_statuses(bot):
+    _, chatbot = bot
+    reply = asyncio.run(chatbot.respond(123, {}, message='/start', first_name='  Ana  '))
+    assert reply.text.startswith('¡Hola, Ana! Te damos la bienvenida')
+    assert asyncio.run(chatbot.respond(123, {}, message='hola', first_name=None)).text.startswith('¡Hola! ')
+    assert 'Descuento' not in send(chatbot, {}, '2 pollos enteros').text
+    state = {}
+    send(chatbot, state, callback=preview(chatbot, state).buttons[0][1])
+    assert send(chatbot, state, '/estado 1').text.startswith('Pedido #1 · ⏳ En espera · ')
+    assert 'EN_ESPERA' not in send(chatbot, state, '/mispedidos').text

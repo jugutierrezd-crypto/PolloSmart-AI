@@ -105,14 +105,14 @@ Las pruebas usan SQLite temporal y Telegram simulado: nunca contactan a Telegram
 
 ## Uso del bot
 
-Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`, `/estado ID`, `/cancelar ID MOTIVO`, `/inicio`, `/ayuda`. También entiende texto como `2 pollos enteros`, `cambiar a 3 arepas`, `quitar medio pollo`, `¿cómo va mi pedido?` o `cancelar pedido 12 cambié de planes`.
+Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`, `/estado ID`, `/cancelar ID MOTIVO`, `/inicio`, `/ayuda`. También entiende texto como `pollo entero` (agrega una unidad), `2 pollos enteros`, `cambiar a 3 arepas`, `quitar medio pollo`, `¿cómo va mi pedido?` o `cancelar pedido 12 cambié de planes`.
 
 1. **Carrito:** botones ➖ ➕ 🗑️ por producto. Los productos agotados no aparecen; si el cliente los pide, el bot lo explica.
 2. **Datos:** nombre, teléfono, dirección y observaciones, paso a paso. «cancelar», «inicio» o «volver» salen en cualquier paso y conservan el carrito.
 3. **Pago:** «Efectivo: pagás al recibir» o «Transferencia: te damos los datos y enviás el comprobante».
 4. **Resumen:** productos, subtotal, domicilio, descuento, **TOTAL A PAGAR**, dirección y método. Botones Confirmar / Cambiar / Cancelar.
 5. **Confirmación:** el pedido queda **En espera** y **sin pagar**: «el pago se confirma cuando el restaurante lo reciba». Confirmar dos veces no duplica el pedido.
-6. **Seguimiento:** mensaje propio por estado (En espera, En preparación, En camino, Entregado, Cancelado), con el estado del pago y botón Actualizar. Los avisos automáticos llegan una vez por cambio de estado.
+6. **Seguimiento:** mensaje propio por estado (En espera, En preparación, En camino, Entregado, Cancelado), con el estado del pago y botón Actualizar. También responde en medio de la compra, sin perder los datos. Los avisos automáticos llegan una vez por cambio de estado.
 
 ## Uso del panel
 
@@ -184,7 +184,7 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (571 pruebas y 143 subpruebas, offline):
+**Implementado y probado** (594 pruebas y 143 subpruebas, offline):
 
 - Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
 - Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
@@ -193,6 +193,6 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 **Pendiente:**
 
-- Recibir el comprobante de transferencia en el bot (hoy solo procesa texto).
+- Guardar el comprobante de transferencia: hoy, si el cliente manda una foto o un archivo, el bot le explica que lo envíe al restaurante; no se almacena (decidir dónde y por cuánto tiempo guardarlo, porque contiene datos personales).
 - Agente administrativo (vista Asistente IA) y evaluación con un modelo real.
 - Verificación manual con el bot real en Telegram y del panel en un celular (375 px).

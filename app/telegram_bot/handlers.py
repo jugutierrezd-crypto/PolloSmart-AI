@@ -48,3 +48,15 @@ async def handle_error(update, context):
             await message.reply_text('Ocurrió un problema. Intentá nuevamente en unos segundos.')
         except TelegramError:
             pass
+
+
+ATTACHMENT_REPLY = ('📎 Por ahora no puedo recibir fotos ni archivos. Si pagaste por transferencia, enviá el '
+                    'comprobante al restaurante según las indicaciones que te dimos. Tu pedido sigue registrado.')
+
+
+async def handle_attachment(update, context):
+    """Photos and files (e.g. a transfer receipt) are not stored: explain instead of staying silent."""
+    chat, sender, message = update.effective_chat, update.effective_user, update.effective_message
+    if not (chat and sender and message and chat.type == ChatType.PRIVATE and not sender.is_bot):
+        return
+    await message.reply_text(ATTACHMENT_REPLY, reply_markup=HOME)

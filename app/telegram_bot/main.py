@@ -13,7 +13,7 @@ from app.database.sqlite import configured_db_path, initialize
 from app.services.customer_orders import CustomerOrders
 from app.services.restaurant import Restaurant
 from app.telegram_bot.conversations import CustomerConversation
-from app.telegram_bot.handlers import handle, handle_error
+from app.telegram_bot.handlers import handle, handle_attachment, handle_error
 from app.telegram_bot.outbox import deliver_pending
 
 
@@ -44,6 +44,7 @@ def build_application(token, db_path, delivery_fee=5000, provider=None, transfer
     app.bot_data['conversation'] = conversation
     app.add_handler(CallbackQueryHandler(handle))
     app.add_handler(MessageHandler(filters.TEXT, handle))
+    app.add_handler(MessageHandler(filters.PHOTO | filters.Document.ALL, handle_attachment))
     app.add_error_handler(handle_error)
     return app
 

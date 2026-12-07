@@ -207,7 +207,8 @@ def test_tracking_phrase_during_checkout_is_not_saved_as_data(env):
     chat.say('1 pollo entero')
     chat.say('/finalizar')
     reply = chat.say('¿cómo va mi pedido?')
-    assert reply.text.startswith('Ingresá un nombre válido')  # It stays in the form; nothing is stored.
+    assert reply.text.startswith('Todavía no tenés pedidos confirmados')  # Answered; the form continues.
+    assert '↩️ Seguimos con tu compra.' in reply.text and chat.session['checkout']['fields'] == []
 
 
 def test_cancellation_request_shown_in_tracking(env):

@@ -203,6 +203,19 @@ class CustomerConversation:
                      tuple((f"Estado #{o['id']}", f"status:{o['id']}") for o in others) + reply.buttons,
                      (1,) * len(others) + reply.layout)
 
+    def track_during_checkout(self, tools, session, number=None):
+        """Answer «¿cómo va mi pedido?» without leaving the purchase form or storing the phrase."""
+        status = order_text_reply(tools.status(int(number))) if number else self.track(tools)
+        checkout = session['checkout']
+        fields = checkout['fields']
+        if len(fields) < len(FIELDS):
+            pending = self.prompt(FIELDS[len(fields)])
+        elif checkout.get('repay'):
+            pending = self.prompt('payment', back=True)
+        else:
+            pending = self.review(session)
+        return Reply(f'{status.text}\n\n↩️ Seguimos con tu compra.\n{pending.text}', pending.buttons, pending.layout)
+
     def listing(self, tools, before=None):
         orders = tools.orders(before)
         if not orders:
@@ -335,6 +348,9 @@ class CustomerConversation:
             quantity, product = int(match[1]), match[2]
         elif match := re.fullmatch(r'(?:agrega|agregar|agregame|quiero|dame)\s+(.+)', query):
             product = match[1]
+        elif re.fullmatch(r'[a-z ]{2,100}', query) and any(
+                product_matches(query, items) for items in (tools.products(), tools.sold_out())):
+            product = query  # Only a product name, e.g. «pollo entero»: add one unit.
         catalog = tools.products()
         cart = tools.cart() if mode in ('set', 'remove') else None
         source = list({i['product_id']: {'id': i['product_id'], 'name': i['name']} for i in cart['items']}.values()) if cart else catalog
@@ -386,6 +402,8 @@ class CustomerConversation:
                     return self.callback(tools, session, 'stop:0')
                 if alias := ALIASES.get(word):  # «ayuda», «carta»… are requests, not delivery data.
                     return self.command(tools, session, alias, first_name)
+                if match := TRACK.fullmatch(' '.join(re.findall(r'[a-z0-9]+', word))):
+                    return self.track_during_checkout(tools, session, match[1])
                 return self.collect(session, message)
             if alias := ALIASES.get(normalized(message)):
                 return self.command(tools, session, alias, first_name)

@@ -287,7 +287,8 @@ def test_application_builder_is_offline(bot):
     app = build_application('123456:placeholder', service.path)
     assert app.bot_data['conversation'].provider is None
     assert app.update_processor.max_concurrent_updates == 1
-    assert [type(handler).__name__ for handler in app.handlers[0]] == ['CallbackQueryHandler', 'MessageHandler']
+    assert [type(handler).__name__ for handler in app.handlers[0]] == ['CallbackQueryHandler', 'MessageHandler',
+                                                                             'MessageHandler']
 
 
 def test_personal_greeting_and_readable_statuses(bot):

@@ -48,6 +48,8 @@ export POLLOSMART_DB=data/pollosmart-telegram-test.sqlite3
 export POLLOSMART_DELIVERY_FEE=5000
 export POLLOSMART_AI_MODE=deterministic
 python -m app.database.sqlite
+# Opcional: datos para transferir (texto, hasta 300 caracteres). Sin ella el bot usa un texto genérico.
+export POLLOSMART_TRANSFER_INFO="Banco · tipo y número de cuenta · titular"
 # En Bash: pegá el token al recibir el aviso; no se muestra ni queda en el comando.
 read -rsp 'Token de Telegram: ' TELEGRAM_BOT_TOKEN; printf '\n'
 export TELEGRAM_BOT_TOKEN

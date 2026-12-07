@@ -17,8 +17,8 @@ from app.telegram_bot.handlers import handle, handle_error
 from app.telegram_bot.outbox import deliver_pending
 
 
-def build_application(token, db_path, delivery_fee=5000, provider=None):
-    conversation = CustomerConversation(CustomerOrders(Restaurant(db_path), delivery_fee), provider)
+def build_application(token, db_path, delivery_fee=5000, provider=None, transfer_info=None):
+    conversation = CustomerConversation(CustomerOrders(Restaurant(db_path), delivery_fee), provider, transfer_info)
     outbox_task = None
 
     async def drain(app):
@@ -64,7 +64,10 @@ def main():
             raise ValueError('Invalid mode')
         provider = (OpenAICompatible(os.environ['POLLOSMART_AI_ENDPOINT'], os.environ['POLLOSMART_AI_MODEL'],
                                      os.getenv('POLLOSMART_AI_KEY')) if mode == 'intelligent' else None)
-        app = build_application(token.strip(), path, fee, provider)
+        transfer_info = os.getenv('POLLOSMART_TRANSFER_INFO', '').strip() or None
+        if transfer_info is None:
+            logging.getLogger(__name__).warning('POLLOSMART_TRANSFER_INFO no está configurada; el bot usará un texto genérico para transferencias.')
+        app = build_application(token.strip(), path, fee, provider, transfer_info)
         initialize(path)
         app.run_polling(allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY])
     except Exception:

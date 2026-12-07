@@ -17,8 +17,7 @@ if str(ROOT) not in sys.path:
 from app.database.sqlite import configured_db_path, initialize
 from dashboard.auth import verify_password
 
-PAGES = ('Inicio', 'Pedidos', 'Cancelaciones', 'Productos', 'Finanzas', 'Historial', 'Asistente IA')
-ICONS = dict(zip(PAGES, ('◈', '▤', '⊘', '▦', '↗', '◷', '✦')))
+PAGES = ('Inicio', 'Pedidos', 'Productos', 'Estadísticas', 'Historial', 'Asistente IA')
 
 
 def logout():
@@ -79,15 +78,20 @@ def main():
         logging.getLogger(__name__).warning('SQLite initialization failed: %s', type(exc).__name__)
         st.error('No se pudo abrir o actualizar SQLite. Revisá la configuración y los permisos.')
         return
+    from dashboard.ui import alert_settings
+    from dashboard.views.orders import preserve_order_filters, route_attention_target
+
+    route_attention_target()
     with st.sidebar:
         st.subheader('🍗 PolloSmart AI')
         st.caption('Administración del restaurante')
-        page = st.radio('Navegación', PAGES, key='navigation', on_change=clear_order,
-                        format_func=lambda value: f'{ICONS[value]}  {value}')
-        st.divider()
+        page = st.radio('Navegación principal', PAGES, key='navigation', on_change=clear_order)
         st.caption('Hora local: Bogotá · Moneda: COP')
-        st.button('Cerrar sesión', on_click=logout)
-    st.title(page)
+        with st.expander('Cuenta y configuración'):
+            alert_settings()
+            st.button('Cerrar sesión', on_click=logout)
+    preserve_order_filters(page)
+    st.title('Tablero de turno' if page == 'Inicio' else page)
     try:
         render(path, page, st.session_state.admin_session[1])
     except sqlite3.Error as exc:
@@ -107,16 +111,19 @@ def render(path, page, expiry):
 - ¿En qué horarios tenemos más ventas?
 - ¿Cómo se comportaron las ventas frente al mes anterior?''')
         st.chat_input('Preguntale a PolloSmart', disabled=True)
-    elif page in ('Inicio', 'Finanzas'):
+    elif page == 'Inicio':
+        from dashboard.views.home import home
+        home(path, expiry=expiry)
+    elif page == 'Estadísticas':
         from dashboard.views.reports import reports
-        reports(path, finance=page == 'Finanzas')
+        reports(path, finance=True)
     elif page == 'Productos':
         from dashboard.views.products import products
         products(path)
     else:
         from dashboard.views.orders import orders
         from dashboard.views.reports import history_export
-        orders(path, page, history_export(path), expiry=expiry)
+        orders(path, page, history_export(path) if page == 'Historial' else None, expiry=expiry)
 
 
 if __name__ == '__main__':

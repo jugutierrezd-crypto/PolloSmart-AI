@@ -26,7 +26,9 @@ Abrí [http://localhost:8501](http://localhost:8501) desde Firefox **dentro de U
 
 **Terminal de Telegram:** usá la misma `POLLOSMART_DB` absoluta. Configurá el token por el ingreso oculto que se indica abajo y ejecutá `python -m app.telegram_bot.main`. No configures el token en el proceso de Streamlit. Cuando el bot está detenido, los eventos quedan en SQLite y se envían tras reiniciar el bot.
 
-**Validación manual:** confirmá un pedido de prueba en Telegram sin pagarlo. Debe aparecer en **Pedidos → En espera** en hasta 20 segundos. Abrilo y pasalo a **En preparación**; el tablero debe reflejar el estado y el cliente recibir el aviso. Probá una solicitud de cancelación y verificá que aprobarla o rechazarla no mueve dinero. Los pedidos enviados no se pueden cancelar desde el panel; sus solicitudes se pueden rechazar.
+**Validación manual:** confirmá un pedido de prueba en Telegram sin pagarlo. Buscalo en **Pedidos → En espera**. Con una versión de Streamlit que admite `st.fragment` y la actualización automática habilitada en **Cuenta y configuración**, el listado se actualiza cada 20 segundos sin interrumpir los formularios abiertos. Si está deshabilitada o no está disponible, pulsá **Actualizar listado**.
+
+Abrí el pedido con **Iniciar preparación**, marcá **Confirmo el cambio de estado** y pulsá **Iniciar preparación** para guardarlo. El pedido debe aparecer en **En proceso** y el cliente debe recibir el aviso. Probá una solicitud en **Pedidos → Solicitudes pendientes** y verificá que aprobarla o rechazarla no mueve dinero. Los pedidos enviados no se pueden cancelar desde el panel; sus solicitudes se pueden rechazar.
 
 ## Ejecutar y probar
 

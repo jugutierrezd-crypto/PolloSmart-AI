@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "01-tablero-de-turno.html",
+  "handoffs": {
+    "01-tablero-de-turno.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-07T01:47:59.889Z",
+      "startedAt": "2026-12-07T01:48:02.601Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/dashboard-ux-ui.md",
+      "note": "Implementando la dirección elegida en Streamlit para navegación, inicio y pedidos."
+    }
+  }
+}

@@ -10,6 +10,8 @@ from app.services.restaurant import (
 
 
 def owner(db, telegram_id, order_id):
+    if type(order_id) is int and order_id > 2**63 - 1:  # Beyond SQLite: it cannot be one of their orders.
+        raise ValueError('No encontré ese pedido entre tus pedidos.')
     row = db.execute('''SELECT o.* FROM orders o JOIN customers c ON c.id = o.customer_id
                         WHERE c.telegram_id = ? AND o.id = ?''', (telegram_id, integer(order_id, 1))).fetchone()
     if row is None:
@@ -21,7 +23,8 @@ def summary(db, order):
     items = order_rows(db, '''SELECT p.name, i.product_id, i.quantity, i.unit_price
                               FROM order_items i JOIN products p ON p.id = i.product_id
                               WHERE order_id = ? ORDER BY i.id''', order['id'])
-    result = {k: order[k] for k in ('id', 'status', 'subtotal', 'delivery_fee', 'discount', 'payment_status')}
+    result = {k: order[k] for k in ('id', 'status', 'subtotal', 'delivery_fee', 'discount', 'payment_status',
+                                    'payment_method')}
     result['total'] = max(0, result['subtotal'] + result['delivery_fee'] - result['discount'])
     result['items'] = items
     result['cancellation_pending'] = db.execute('''SELECT 1 FROM cancellation_requests
@@ -56,6 +59,11 @@ class CustomerOrders:
     def products(self):
         return [{k: p[k] for k in ('id', 'name', 'description', 'category', 'price')}
                 for p in self.restaurant.available_products()]
+
+    def sold_out(self):
+        """Products hidden from the menu, so the bot can explain instead of saying it does not know them."""
+        with transaction(self.restaurant.path, write=False) as db:
+            return [dict(row) for row in db.execute('SELECT id, name FROM products WHERE available = 0 ORDER BY id')]
 
     def draft(self, telegram_id, *, create=False):
         with transaction(self.restaurant.path, write=create) as db:
@@ -145,11 +153,11 @@ class CustomerOrders:
             return summary(db, owner(db, telegram_id, order_id))
 
     def cancel(self, telegram_id, order_id, reason, *, draft_only=False):
-        reason = text(reason)
-        if len(reason) > 300:
-            raise ValueError('El motivo puede tener hasta 300 caracteres.')
         with transaction(self.restaurant.path) as db:
             order = owner(db, telegram_id, order_id)
+            reason = text(reason)
+            if len(reason) > 300:
+                raise ValueError('El motivo puede tener hasta 300 caracteres.')
             status = order['status']
             if draft_only and status != 'BORRADOR':
                 raise ValueError('Ese borrador ya no está vigente.')

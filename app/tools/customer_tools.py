@@ -10,6 +10,9 @@ class CustomerTools:
     def products(self):
         return self._orders.products()
 
+    def sold_out(self):
+        return self._orders.sold_out()
+
     def create_draft(self):
         return self._orders.draft(self._sender, create=True)
 

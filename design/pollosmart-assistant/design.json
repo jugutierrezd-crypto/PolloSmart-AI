@@ -1,0 +1,28 @@
+{
+  "title": "PolloSmart AI · Bloque 4",
+  "brief": "Tres direcciones para el asistente administrativo sin conexión de IA activa. Diseñadas para 360, 768, 1366 y 1920 px.",
+  "feature": "odd/tasks/dashboard-ux-ui.md",
+  "artboards": [
+    {
+      "file": "01-mesa-de-conversacion.html",
+      "title": "Mesa de conversación",
+      "tradeoff": "El historial acompaña la conversación sin ocupar el centro; los formatos y estados se consultan aparte.",
+      "width": 1366,
+      "height": 1000
+    },
+    {
+      "file": "02-cuaderno-de-preguntas.html",
+      "title": "Cuaderno de preguntas",
+      "tradeoff": "Las preguntas ayudan a orientarse antes de abrir el chat; encontrar material de referencia requiere recorrer la hoja.",
+      "width": 1366,
+      "height": 1000
+    },
+    {
+      "file": "03-consola-de-disponibilidad.html",
+      "title": "Consola de disponibilidad",
+      "tradeoff": "La arquitectura y los estados se ven sin abrir paneles; la conversación comparte espacio con más información operativa.",
+      "width": 1366,
+      "height": 1000
+    }
+  ]
+}

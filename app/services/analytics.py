@@ -13,13 +13,13 @@ _METRICS = ('completed_orders', 'completed_sales', 'product_cost', 'chicken_quar
             'payments_received', 'cancellation_costs', 'refunds', 'operating_expenses')
 _ORDER_HEADER = ('created_date', 'status', 'subtotal', 'delivery_fee', 'discount', 'total')
 _GUIDANCE = (
-    'Ventas: pedidos completados por fecha de finalización; si falta el historial, se usa la fecha de creación.',
+    'Ventas: pedidos entregados por fecha de entrega; si falta el historial, se usa la fecha de creación.',
     'Los estados son los actuales de los pedidos creados en el período; no son una reconstrucción histórica.',
     'Los cobros recibidos se agrupan por fecha de pago; los costos de cancelación y reembolsos, '
     'por fecha de cancelación; los gastos, por su fecha registrada. No equivalen a ventas.',
     'Los costos y cuartos vendidos provienen de las líneas históricas. Sin líneas completas, '
     'estas cifras pueden estar subestimadas. El costo de cancelación registrado no se suma al costo de ventas.',
-    'Registra todos los pagos, gastos, costos de cancelación y reembolsos: un cero no confirma que no ocurrieran.',
+    'Registrá todos los pagos, gastos, costos de cancelación y reembolsos: un cero no confirma que no ocurrieran.',
 )
 
 
@@ -85,7 +85,7 @@ class Analytics:
         cancelled_value = 0
         cancellation_count = 0
         fallbacks = 0
-        sales = {}
+        sales, sold_by_weekday_hour = {}, {}
 
         def add(day, **amounts):
             if day not in by_date:
@@ -115,7 +115,7 @@ class Analytics:
                 if not _includes(day, start, end):
                     continue
                 fallbacks += row['completed_at'] is None
-                sales[row['id']] = (day, row['subtotal'])
+                sales[row['id']] = (day, row['subtotal'], (completed.weekday(), completed.hour))
                 amounts = dict(completed_orders=1, completed_sales=row['total'])
                 add(day, **amounts)
                 _increment(by_hour.setdefault(completed.hour, {}), **amounts)
@@ -134,7 +134,9 @@ class Analytics:
                 item_totals[order_id] = item_totals.get(order_id, 0) + item_sales
                 _increment(by_product.setdefault(row['product_id'], {}), quantity=quantity,
                            item_sales=item_sales, product_cost=cost, chicken_quarters=quarters)
-                add(sales[order_id][0], product_cost=cost, chicken_quarters=quarters)
+                day, _, slot = sales[order_id]
+                sold_by_weekday_hour[slot] = sold_by_weekday_hour.get(slot, 0) + quantity
+                add(day, product_cost=cost, chicken_quarters=quarters)
 
             for row in db.execute("SELECT created_at, amount FROM payments WHERE status = 'RECIBIDO'"):
                 day = _local(row['created_at']).date().isoformat()
@@ -157,9 +159,10 @@ class Analytics:
                     demand_by_hour=dict(sorted(demand_by_hour.items())), cancelled_value=cancelled_value,
                     cancellation_count=cancellation_count,
                     by_product=dict(sorted(by_product.items())), by_state=dict(sorted(by_state.items())),
+                    sold_by_weekday_hour=dict(sorted(sold_by_weekday_hour.items())),
                     completeness=dict(completion_date_fallbacks=fallbacks,
                                       incomplete_order_items=sum(item_totals.get(order_id) != subtotal
-                                                                 for order_id, (_, subtotal) in sales.items()),
+                                                                 for order_id, (_, subtotal, _) in sales.items()),
                                       guidance=_GUIDANCE))
 
     def aggregate_csv(self, start_date=None, end_date=None):
@@ -171,6 +174,13 @@ class Analytics:
                 rows.extend((section, group, metric, value) for metric, value in metrics.items())
         rows.extend(('by_state', group, 'orders', count) for group, count in report['by_state'].items())
         return _csv(('section', 'group', 'metric', 'value'), rows)
+
+    @staticmethod
+    def statistics_csv(view, rows):
+        """Serialize selected aggregate rows (fixed labels, dates, and numeric product IDs)."""
+        header = ('origen', 'zona_horaria', 'vista', 'periodo', 'desde', 'hasta',
+                  'serie', 'grupo', 'indicador', 'unidad', 'valor')
+        return _csv(header, (('SQLite (datos reales)', 'America/Bogota', view, *row) for row in rows))
 
     def orders_csv(self, start_date=None, end_date=None, *, statuses=None):
         """Export order amounts and current status by creation date, without identifiers or free text."""

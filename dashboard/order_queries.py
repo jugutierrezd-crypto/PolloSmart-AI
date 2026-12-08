@@ -1,14 +1,64 @@
 """Read models for operations; writes belong to the restaurant service."""
 from datetime import UTC, datetime, time, timedelta
+from unicodedata import combining, normalize
 from zoneinfo import ZoneInfo
 
 from app.database.sqlite import transaction
 
 BOGOTA = ZoneInfo('America/Bogota')
+ACTIVE_STATES = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')
+CONFIRMED_AT = '''(SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
+                   AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL)'''
+PENDING = "r.status = 'PENDIENTE' AND r.rejected_at IS NULL"
+DISPLAY_NAME = 'coalesce(o.customer_name, c.name)'
+DISPLAY_PHONE = 'coalesce(o.customer_phone, c.phone)'
+
+
+def _fold(value):
+    return ''.join(char for char in normalize('NFD', value.casefold()) if not combining(char))
+
+
+def active_order_count(path):
+    with transaction(path, write=False) as db:
+        return db.execute('SELECT count(*) FROM orders WHERE status IN (?, ?, ?)', ACTIVE_STATES).fetchone()[0]
+
+
+HOME_ATTENTION_LIMIT = 5
+ATTENTION_MATCHES = f'''FROM orders o LEFT JOIN cancellation_requests r ON r.order_id = o.id
+                WHERE o.status IN (?, ?, ?) AND (({PENDING}) OR
+                    (o.status = 'EN_ESPERA' AND {CONFIRMED_AT} <= ?))'''
+
+
+def attention_orders(path, now, wait_minutes, *, size=HOME_ATTENTION_LIMIT, offset=0):
+    """Return the requested page and exact queue size from one read snapshot."""
+    cutoff = (now.astimezone(UTC) - timedelta(minutes=wait_minutes)).strftime('%Y-%m-%d %H:%M:%S')
+    params = (*ACTIVE_STATES, cutoff)
+    with transaction(path, write=False) as db:
+        total = db.execute(f'SELECT count(*) {ATTENTION_MATCHES}', params).fetchone()[0]
+        rows = [dict(row) for row in db.execute(f'''SELECT o.id, coalesce(({PENDING}), 0) AS pending
+                {ATTENTION_MATCHES}
+                ORDER BY pending DESC, coalesce({CONFIRMED_AT}, o.created_at), o.id
+                LIMIT ? OFFSET ?''', (*params, size, offset))]
+    return rows, total
+
+
+def new_order_count(path, now, wait_minutes):
+    """Orders waiting to be accepted that have not reached the threshold; older ones are in attention_orders."""
+    cutoff = (now.astimezone(UTC) - timedelta(minutes=wait_minutes)).strftime('%Y-%m-%d %H:%M:%S')
+    with transaction(path, write=False) as db:
+        return db.execute(f'''SELECT count(*) FROM orders o WHERE o.status = 'EN_ESPERA'
+                              AND ({CONFIRMED_AT} IS NULL OR {CONFIRMED_AT} > ?)''', (cutoff,)).fetchone()[0]
+
+
+def order_contact(path, order_id):
+    with transaction(path, write=False) as db:
+        return db.execute(f'''SELECT {DISPLAY_NAME}, {DISPLAY_PHONE}
+                           FROM orders o JOIN customers c ON c.id = o.customer_id
+                           WHERE o.id = ?''', (order_id,)).fetchone()
 
 
 def order_page(path, start, end, *, statuses, search='', method=None, offset=0, size=40,
-               pending_only=False):
+               pending_only=False, active_board=False):
     if not statuses or end < start:
         return [], False
     lower = datetime.combine(start, time.min, BOGOTA).astimezone(UTC)
@@ -20,30 +70,31 @@ def order_page(path, start, end, *, statuses, search='', method=None, offset=0, 
                'o.status IN (' + ','.join('?' for _ in statuses) + ')']
     params = [lower.strftime('%Y-%m-%d %H:%M:%S'), upper.strftime('%Y-%m-%d %H:%M:%S'), *statuses]
     search = search.strip().lstrip('#').strip()
+    fold = _fold  # Accent-insensitive in every listing, not only the active board.
     if search:
         if search.isascii() and search.isdecimal():
             clauses.append('CAST(o.id AS TEXT) = ?')
             params.append(search.lstrip('0') or '0')
         else:
-            clauses.append('instr(casefold(coalesce(o.customer_name, c.name)), ?) > 0')
-            params.append(search.casefold())
+            clauses.append(f'instr(casefold({DISPLAY_NAME}), ?) > 0')
+            params.append(fold(search))
     if method:
         clauses.append('o.payment_method = ?')
         params.append(method)
     if pending_only:
-        clauses.append("r.status = 'PENDIENTE' AND r.rejected_at IS NULL")
+        clauses.append(PENDING)
+    ordering = 'coalesce(confirmed_at, o.created_at), o.id' if active_board else 'o.created_at DESC, o.id DESC'
     with transaction(path, write=False) as db:
-        db.create_function('casefold', 1, str.casefold, deterministic=True)
-        rows = [dict(row) for row in db.execute('''SELECT o.*, coalesce(o.customer_name, c.name) AS display_name,
-                coalesce(o.customer_phone, c.phone) AS display_phone,
+        db.create_function('casefold', 1, fold, deterministic=True)
+        rows = [dict(row) for row in db.execute(f'''SELECT o.*, {DISPLAY_NAME} AS display_name,
+                {DISPLAY_PHONE} AS display_phone,
                 CASE WHEN r.rejected_at IS NOT NULL THEN 'RECHAZADA' ELSE r.status END AS request_status,
                 r.reason AS request_reason,
                 x.reason AS cancellation_reason, x.actor AS cancellation_actor,
                 x.order_value AS cancelled_value, x.incurred_cost, x.refunded,
-                (SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
-                 AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL) AS confirmed_at
+                {CONFIRMED_AT} AS confirmed_at
                 ''' + joined + ' WHERE ' + ' AND '.join(clauses) +
-                ' ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?', (*params, size + 1, offset))]
+                f' ORDER BY {ordering} LIMIT ? OFFSET ?', (*params, size + 1, offset))]
         if len(rows) > size:
             more = True
             rows.pop()

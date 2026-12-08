@@ -1,0 +1,28 @@
+{
+  "title": "PolloSmart AI · Panel administrativo",
+  "brief": "Tres direcciones de estructura para el resumen y el flujo de pedidos activos, con contenido ilustrativo y sin conexión a producción.",
+  "feature": "odd/tasks/dashboard-ux-ui.md",
+  "artboards": [
+    {
+      "file": "01-tablero-de-turno.html",
+      "title": "Tablero de turno",
+      "tradeoff": "Muestra el resumen primero y hace visible el flujo por etapa; comparar nombres y tiempos entre columnas exige más recorrido.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "02-lista-de-despacho.html",
+      "title": "Lista de despacho",
+      "tradeoff": "Permite buscar y comparar pedidos rápidamente en filas; el flujo entre etapas se lee en las etiquetas, no en la posición.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "03-centro-de-alertas.html",
+      "title": "Centro de alertas",
+      "tradeoff": "Da prioridad a excepciones y tiempos de espera; el resumen de ventas queda después de la operación.",
+      "width": 1440,
+      "height": 1000
+    }
+  ]
+}

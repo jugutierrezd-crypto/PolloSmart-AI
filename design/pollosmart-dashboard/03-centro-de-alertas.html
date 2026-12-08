@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es-CO">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Centro de alertas · PolloSmart AI</title>
+<style>
+:root{--brand:#C2410C;--brand-soft:#FFF0E5;--ink:#182230;--canvas:#F6F7F9;--surface:#FFFFFF;--muted:#667085}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}h1,h2,h3,p,dl,dd,figure{margin:0}h1{font-size:clamp(2rem,4vw,3.25rem);line-height:1.05;letter-spacing:-.045em}h2{font-size:1.35rem;line-height:1.2}h3{font-size:1rem}small,.muted,figcaption{color:var(--muted);font-size:.875rem}a{color:var(--brand)}[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}button,input,select,textarea{font:inherit;color:inherit}button,select,input:not([type=checkbox]),textarea{min-height:44px;background:var(--surface);border:1px solid var(--muted);border-radius:8px;padding:.5rem .65rem;max-width:100%}button,summary,select{cursor:pointer}button:hover,summary:hover{box-shadow:inset 0 -2px var(--brand)}button:disabled{cursor:not-allowed}button.primary{background:var(--brand);color:var(--surface);border-color:var(--brand);font-weight:700}input[type=checkbox]{accent-color:var(--brand)}summary{min-height:44px;padding:.6rem 0;font-weight:650}label{display:block;font-size:.875rem;font-weight:650}label:not(.check) :is(select,input,textarea){display:block;width:100%}.check{padding:.65rem 0}.check input{margin-inline-end:.4rem}
+.skip{position:absolute;top:-8rem;left:1rem}.skip:focus{top:.5rem;z-index:5;background:var(--surface);padding:.5rem}.shell{max-width:1600px;margin:auto}.nav,.card,.overview,.queue,.attention,.intro.triage{background:var(--surface);border:1px solid color-mix(in srgb,var(--muted) 24%,var(--surface));border-radius:12px}.nav{padding:1rem}.name{font-size:1.2rem;font-weight:800;letter-spacing:-.035em}.mark{display:inline-grid;place-items:center;color:var(--surface);background:var(--brand);width:2rem;height:2rem;border-radius:8px;margin-right:.45rem}.nav a,.nav .stub{display:block;padding:.65rem .55rem;color:var(--ink);border-radius:6px;text-decoration:none}.nav a:hover{text-decoration:underline}.nav a[aria-current]{background:var(--brand-soft);font-weight:750;border-inline-start:3px solid var(--brand)}.stub small{display:block}.secondary{border-top:1px solid color-mix(in srgb,var(--muted) 35%,var(--surface));margin-top:.55rem}
+main{min-width:0;padding:clamp(.85rem,3vw,2.4rem);display:grid;gap:1.1rem;align-content:start}.intro{display:grid;gap:.55rem}.eyebrow{font-size:.75rem;font-weight:800;letter-spacing:.11em;text-transform:uppercase}.demo,.notice{display:block;background:var(--brand-soft);color:var(--ink);padding:.6rem .8rem;border-radius:8px;width:fit-content}.overview,.queue,.attention,.card,.intro.triage{padding:clamp(.85rem,1.7vw,1.35rem);min-width:0}.section-head{display:grid;gap:.3rem;margin-bottom:.8rem}.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:.8rem 0 1rem;border-block:1px solid color-mix(in srgb,var(--muted) 35%,var(--surface))}.kpis div{padding:.7rem .55rem}.kpis dt{font-size:.85rem;font-weight:650}.kpis dd{font-size:1.7rem;font-weight:750}.plot{display:block;width:100%;height:clamp(112px,14vw,190px)}.plot-labels{display:flex;justify-content:space-between;gap:.4rem;font-size:.85rem}.attention ul{padding-left:1.15rem;margin:.5rem 0 0}.attention a{display:inline-block;padding:.55rem 0;font-weight:700}
+.filters,.actions,.alert-fields{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end}.filters label{flex:1 1 9rem}.filters label:first-child{flex-basis:14rem}.filters button{flex:none}.feedback{min-height:3.25rem;padding:.55rem 0}.orders{display:grid;gap:.75rem}.lane{min-width:0;display:grid;gap:.55rem;align-content:start}.lane-head{border-bottom:2px solid var(--brand);padding:.4rem 0}.item{min-width:0;display:grid;gap:.35rem;padding:.78rem;border:1px solid color-mix(in srgb,var(--muted) 35%,var(--surface));border-radius:8px;overflow-wrap:anywhere}.item:target{outline:2px solid var(--brand);outline-offset:2px}.item header{display:flex;gap:.4rem;flex-wrap:wrap;align-items:baseline;justify-content:space-between}.state{font-weight:700;font-size:.85rem}.item details{font-size:.9rem}.item details p{margin-bottom:.4rem}.item .next{justify-self:start}.item details .actions{margin-top:.7rem}.settings,.history,.examples{border-top:1px solid color-mix(in srgb,var(--muted) 35%,var(--surface));margin-top:.8rem}.samples{display:grid;gap:.6rem}.samples div{border-inline-start:3px solid var(--brand);padding-left:.65rem}.history ul{padding-left:1.25rem}.history li{padding:.35rem 0}dialog{width:min(33rem,calc(100% - 2rem));max-height:calc(100% - 2rem);overflow:auto;border:2px solid var(--ink);border-radius:12px;color:var(--ink);background:var(--surface)}dialog::backdrop{background:color-mix(in srgb,var(--ink) 70%,transparent)}dialog form{display:grid;gap:.65rem}.stack{display:grid;gap:1rem;align-content:start;min-width:0}
+.board .shell{display:grid;grid-template-columns:13rem minmax(0,1fr)}.board .nav{margin:1rem 0 1rem 1rem;align-self:start;position:sticky;top:1rem}.board .summary-grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:1rem}.board .orders{grid-template-columns:repeat(3,minmax(0,1fr))}
+.list .nav{display:flex;align-items:start;gap:.8rem;margin:1rem clamp(.85rem,3vw,2.4rem) 0;flex-wrap:wrap}.list .nav details,.triage-layout .nav details{flex:1 1 24rem}.list .nav details[open] nav,.triage-layout .nav details[open] nav{display:flex;gap:.25rem;flex-wrap:wrap}.list .workspace{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:1rem;align-items:start}.list .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.list .item{border-width:0 0 1px;border-radius:0;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;align-items:start}.list .item header{display:block}.list .item header .state{display:block}.list .item details{grid-column:1/-1}.list .item .next{max-inline-size:14rem}.list .item .next{grid-row:1;grid-column:3}
+.triage-layout .nav{display:flex;gap:1rem;align-items:start;flex-wrap:wrap;margin:1rem clamp(.85rem,3vw,2.4rem) 0}.triage-layout .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}.triage-layout .triage{background:var(--brand-soft)}.triage-layout .attention{border-top:4px solid var(--brand)}.triage-layout .orders{grid-template-columns:repeat(2,minmax(0,1fr))}.triage-layout .item[data-alert]{grid-column:1/-1;border-inline-start:4px solid var(--brand)}.triage-layout .overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.8rem;align-items:center}
+@media(max-width:1050px){.board .shell{display:block}.board .nav{position:static;margin:1rem clamp(.85rem,3vw,2.4rem) 0}.board .nav details[open] nav{display:flex;flex-wrap:wrap}}
+@media(max-width:830px){.list .workspace,.board .summary-grid,.triage-layout .hero,.triage-layout .overview{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:650px){.board .orders,.triage-layout .orders,.list .item{grid-template-columns:minmax(0,1fr)}.list .item .next{grid-row:auto;grid-column:1;max-inline-size:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.nav a,.nav .stub{padding:.65rem .45rem}.nav details{min-width:0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body class="triage-layout" data-start="pedidos">
+<a class="skip" href="#principal">Saltar al contenido</a>
+<div class="shell"><header class="nav"><p class="name"><span class="mark" aria-hidden="true">P</span>PolloSmart AI</p><details id="menu" open><summary>Menú del administrador</summary><nav aria-label="Navegación principal"><a href="#inicio">Inicio</a><a href="#pedidos">Pedidos</a><span class="stub">Productos<small>Fuera de esta muestra</small></span><span class="stub">Estadísticas<small>Fuera de esta muestra</small></span><a href="#historial">Historial</a><span class="stub">Asistente IA<small>Fuera de esta muestra</small></span></nav><details class="secondary"><summary>Cuenta y configuración</summary><nav aria-label="Navegación secundaria"><a href="#alertas">Configuración de alertas</a><span class="stub">Cerrar sesión<small>No hay sesión en esta muestra</small></span></nav></details></details></header>
+<main id="principal" tabindex="-1"><div class="hero"><section class="intro triage" aria-labelledby="title"><p class="eyebrow">Administración · Medellín, Colombia</p><h1 id="title">Centro de alertas</h1><p>Resuelve primero las solicitudes de cancelación y las esperas fuera de umbral.</p><p class="demo"><strong>Prototipo sin conexión.</strong> Los pedidos, tiempos, umbrales y la gráfica son contenido ilustrativo. No hay métricas del negocio.</p></section><section class="attention" aria-labelledby="att-title"><div class="section-head"><p class="eyebrow">Prioridad del turno</p><h2 id="att-title">Pedidos que requieren atención</h2><p class="muted">Alertas de la muestra, no de pedidos reales.</p></div><ul id="attention"></ul></section></div>
+<section class="queue" id="pedidos" aria-labelledby="queue-title" tabindex="-1"><div class="section-head"><p class="eyebrow">Operación del turno</p><h2 id="queue-title">Pedidos activos</h2><p class="muted">Desde la confirmación más antigua. Los completados y cancelados van al Historial.</p></div><form id="filters" class="filters" role="search"><label>Buscar por número o nombre<input id="query" type="search" placeholder="Ej. 318 o La Floresta"></label><label>Estado<select id="state"><option value="">Todos los activos</option><option>En espera</option><option>En proceso</option><option>Enviado</option></select></label><label>Método de pago<select id="payment"><option value="">Todos</option><option>Efectivo</option><option>Transferencia</option></select></label><button type="reset">Limpiar filtros</button></form><p class="feedback" id="results" role="status"></p><p id="notice" class="notice" role="status" hidden></p><div class="orders" id="orders"></div><details class="settings" id="alertas"><summary>Configuración de alertas y actualización</summary><div class="alert-fields"><label>Alerta de espera (min)<input type="number" id="threshold" min="1" max="180" value="15"></label><label class="check"><input id="auto" type="checkbox" checked>Actualizar temporizadores cada 20 segundos</label></div><p class="muted">Simulación local. No recarga el listado ni el formulario abierto. El umbral solo afecta la espera en este ejemplo.</p></details><details class="history" id="historial"><summary>Historial · completados y cancelados</summary><label>Estado en historial<select id="past-filter"><option value="">Completados y cancelados</option><option>Completado</option><option>Cancelado</option></select></label><ul id="past"></ul><p id="past-empty" class="muted" hidden>No hay pedidos de ejemplo en ese estado.</p></details><details class="examples"><summary>Ejemplos de respuesta del sistema</summary><div class="samples"><div><strong>Cargando pedidos…</strong><p>Se conserva la última lista visible mientras se consulta.</p></div><div><strong>No hay pedidos activos.</strong><p>Los nuevos pedidos confirmados aparecerán aquí.</p></div><div><strong>No se pudo actualizar.</strong><p>No se guardaron cambios. Se conserva lo ingresado; revisa el estado del pedido antes de reintentar.</p></div><div><strong>Estado actualizado.</strong><p>El pedido aparece en su nuevo estado o en Historial.</p></div></div></details></section><section class="overview" id="inicio" aria-labelledby="ov-title" tabindex="-1"><div><div class="section-head"><p class="eyebrow">Resumen del turno</p><h2 id="ov-title">Inicio</h2><p class="muted">Hoy · hora de Colombia · indicadores sin datos reales</p></div><dl class="kpis"><div><dt>Ventas</dt><dd><span aria-label="Sin datos">—</span></dd></div><div><dt>Utilidad estimada</dt><dd><span aria-label="Sin datos">—</span></dd></div><div><dt>Pedidos activos</dt><dd><span aria-label="Sin datos">—</span></dd></div><div><dt>Pollos equivalentes vendidos</dt><dd><span aria-label="Sin datos">—</span></dd></div></dl></div><figure aria-labelledby="chart-title"><h3 id="chart-title">Ventas por franja</h3><svg class="plot" viewBox="0 0 440 128" preserveAspectRatio="none" role="img" aria-label="Esquema ilustrativo de una gráfica de ventas, sin montos ni tendencia real"><path d="M0 30H440 M0 70H440 M0 112H440" fill="none" stroke="var(--muted)" stroke-opacity=".35"/><path d="M0 105L58 86 119 92 184 38 248 55 326 22 385 58 440 47V112H0Z" fill="var(--brand-soft)"/><path d="M0 105L58 86 119 92 184 38 248 55 326 22 385 58 440 47" fill="none" stroke="var(--brand)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div class="plot-labels"><span>Apertura</span><span>Almuerzo</span><span>Cierre</span></div><figcaption>Forma ilustrativa · sin escala ni montos en COP.</figcaption></figure></section>
+<p class="muted">Cambios locales hasta recargar. En producción, los permisos de administración, la titularidad y las notificaciones siguen a cargo de los servicios existentes.</p>
+</main></div>
+<dialog id="confirm" aria-labelledby="dialog-title"><form id="confirm-form" method="dialog"><h2 id="dialog-title"></h2><p id="dialog-copy"></p><div id="cancel-fields" hidden><label>Motivo<textarea id="reason" maxlength="500"></textarea></label><label>Costo incurrido (COP)<input id="cost" type="number" min="0" step="100" value="0"></label><label>Reembolso ya realizado (COP)<input id="refund" type="number" min="0" step="100" value="0"></label><p class="muted">Solo registra importes en el ejemplo; no mueve dinero.</p></div><label class="check"><input id="accept" type="checkbox" required>Confirmo la operación de ejemplo</label><div class="actions"><button type="button" id="back" autofocus>Volver sin aplicar</button><button type="submit" class="primary">Confirmar</button></div></form></dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const states = ["En espera","En proceso","Enviado"];
+const steps = ["Iniciar preparación","Marcar como enviado","Completar pedido"];
+const marks = ["○","◐","→"];
+const fixtures = [
+ {id:318,name:"Comedor La Floresta",area:"La Floresta · domicilio",item:"Pollo asado entero, arepas y papa criolla",note:"Ají aparte",method:"Efectivo",pay:"Pendiente",age:18,s:0,request:false,example:""},
+ {id:322,name:"Café del Parque",area:"Laureles · recoger en local",item:"Medio pollo con yuca y ají",note:"Porcionar en cuatro",method:"Transferencia",pay:"Recibido",age:14,s:1,request:true,example:"Solicitaron cancelar antes del despacho."},
+ {id:326,name:"Tienda Los Pinos",area:"Belén · domicilio",item:"Pollo broaster, patacones y gaseosa",note:"Empacar la salsa aparte",method:"Efectivo",pay:"Pendiente",age:9,s:2,request:false,example:""}
+];
+const past = [{id:308,name:"Comedor La Estación",s:"Completado"},{id:310,name:"Café La Esquina",s:"Cancelado"}];
+const group = document.body.classList.contains("board");
+const lanes = [];
+if(group) states.forEach((state,i)=>{
+  const lane=document.createElement("section");lane.className="lane";
+  lane.innerHTML='<h3 class="lane-head">'+ marks[i] +' '+state+'</h3><p class="muted" hidden>Sin pedidos visibles en esta etapa.</p>';
+  $("orders").append(lane);lanes.push(lane);
+});
+const started = Date.now();
+const norm = input => input.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const minutes = o => o.age+Math.floor((Date.now()-started)/60000);
+const waitingAlert = o => o.s===0 && minutes(o)>=Number($("threshold").value || 15);
+const warning = o => o.request ? "Solicitud de cancelación pendiente" : waitingAlert(o) ? "Superó el umbral de espera" : "";
+const archived = o => !Number.isInteger(o.s);
+const sample = o => "#"+o.id+" · "+o.name;
+const say = message => {$("notice").hidden=false;$("notice").textContent=message;};
+const paintTime = () => fixtures.filter(o=>!archived(o)).forEach(o=>{
+ const m=minutes(o), node=$("time-"+o.id);
+ if(node) node.textContent="Desde la confirmación: "+(m<60?m+" min":Math.floor(m/60)+" h "+m%60+" min");
+});
+function paintAlerts(){
+ const flagged=fixtures.filter(o=>!archived(o)&&warning(o));
+ const signature=flagged.map(o=>o.id+warning(o)).join("|");
+ if($("attention").dataset.signature===signature)return;
+ $("attention").dataset.signature=signature;
+ const list=$("attention");list.replaceChildren();
+ fixtures.forEach(o=>{
+   if(!o.card)return;
+   o.card.toggleAttribute("data-alert",!archived(o)&&Boolean(warning(o)));
+   const line=o.card.querySelector(".alert-line");
+   line.textContent=warning(o);line.hidden=!warning(o);
+ });
+ if(!flagged.length){const li=document.createElement("li");li.textContent="No hay alertas en la muestra.";list.append(li);}
+ flagged.forEach(o=>{
+   const li=document.createElement("li"), a=document.createElement("a");
+   a.href="#orden-"+o.id;a.textContent="Ver #"+o.id+" · "+warning(o);
+   a.addEventListener("click",()=>{
+    $("filters").reset();$("query").value="";$("state").value="";$("payment").value="";
+    filter();o.card.querySelector("details").open=true;o.card.focus();
+   });
+   li.append(a);list.append(li);
+ });
+}
+function filter(){
+ const query=norm($("query").value.trim().replace(/^#/,"")), state=$("state").value, method=$("payment").value;
+ const visible=fixtures.filter(o=>!archived(o)&&(!state||states[o.s]===state)&&(!method||method===o.method)&&(!query||norm(sample(o)).includes(query)));
+ fixtures.forEach(o=>{o.card.hidden=!visible.includes(o);});
+ lanes.forEach((lane,i)=>{lane.querySelector("p").hidden=visible.some(o=>o.s===i);});
+ const active=fixtures.some(o=>!archived(o));
+ const count=visible.length, filters=[query?"búsqueda «"+$("query").value+"»":"",state,method].filter(Boolean).join(", ");
+ $("results").textContent=count ? count+" "+(count===1?"pedido":"pedidos")+" de ejemplo"+(filters?" · "+filters:"") : active?"Sin coincidencias"+(filters?" para "+filters:"")+". Usa Limpiar filtros para ver todos.":"No hay pedidos activos en esta muestra. Consulta Historial.";
+}
+function history(){
+ const filter=$("past-filter").value, list=$("past");list.replaceChildren();
+ past.filter(o=>!filter||filter===o.s).forEach(o=>{
+  const li=document.createElement("li");li.textContent=sample(o)+" · "+o.s;list.append(li);
+ });
+ $("past-empty").hidden=Boolean(list.children.length);
+}
+function actionButton(text,type,action){
+ const b=document.createElement("button");b.type="button";b.className=type;b.textContent=text;b.addEventListener("click",action);return b;
+}
+function cell(o){
+ const card=document.createElement("article");card.className="item";card.id="orden-"+o.id;card.tabIndex=-1;
+ card.setAttribute("aria-labelledby","label-"+o.id);
+ card.innerHTML='<header><h3 id="label-'+o.id+'"></h3><span class="state"></span></header><div><p class="muted" id="time-'+o.id+'"></p><p class="alert-line state" hidden></p></div><details><summary>Detalle del pedido</summary><p>'+o.item+'</p><p>'+o.area+' · '+o.note+'</p><p>Pago: '+o.method+' · '+o.pay+'</p><p class="request"></p><div class="actions"></div></details>';
+ card.querySelector("h3").textContent=sample(o);
+ card.insertBefore(actionButton("","primary next",()=>openConfirm(o,"next")),card.querySelector("details"));
+ o.card=card;
+ refreshCard(o);
+}
+function refreshCard(o){
+ const card=o.card, controls=card.querySelector(".actions"), request=card.querySelector(".request");
+ card.querySelector(".state").textContent=marks[o.s]+" "+states[o.s];
+ const next=card.querySelector(".next");next.textContent=steps[o.s];
+ next.setAttribute("aria-label",steps[o.s]+" · pedido "+o.id);
+ request.textContent=o.request?o.example:o.s===2?"No se permite cancelar un pedido enviado desde este panel.":"";
+ controls.replaceChildren();
+ if(o.s<2){
+  controls.append(actionButton(o.request?"Aprobar solicitud":"Cancelar pedido","",()=>openConfirm(o,"cancel")));
+ }
+ if(o.request) controls.append(actionButton("Rechazar solicitud","",()=>openConfirm(o,"reject")));
+ const parent=group?lanes[o.s]:$("orders");
+ if(card.parentElement!==parent) parent.append(card);
+}
+let current;
+function openConfirm(o,kind){
+ current={o,kind};$("confirm-form").reset();
+ const cancel=kind==="cancel";
+ $("dialog-title").textContent=(kind==="next"?steps[o.s]:cancel?(o.request?"Aprobar solicitud":"Cancelar pedido"):"Rechazar solicitud")+" · #"+o.id;
+ $("dialog-copy").textContent=cancel?"El pedido pasará a Historial como cancelado.":kind==="reject"?"La solicitud se cerrará sin cambiar el estado del pedido.":o.s===2?"El pedido pasará a Historial como completado.":"El pedido avanzará a "+states[o.s+1]+".";
+ $("cancel-fields").hidden=!cancel;$("reason").required=cancel;$("reason").setCustomValidity("");
+ $("confirm").showModal();
+}
+$("reason").addEventListener("input",()=> $("reason").setCustomValidity(""));
+$("confirm-form").addEventListener("submit",event=>{
+ event.preventDefault();
+ const {o,kind}=current;
+ if(kind==="cancel"&&!$("reason").value.trim()){$("reason").setCustomValidity("Escribe el motivo.");$("reason").reportValidity();return;}
+ if(kind==="next") o.s=o.s===2?"Completado":o.s+1;
+ if(kind==="cancel") o.s="Cancelado";
+ if(kind==="reject") {o.request=false;o.example="";}
+ if(archived(o)){o.request=false;past.unshift(o);history();}else refreshCard(o);
+ filter();paintAlerts();$("confirm").close();
+ if(o.card.hidden) $("pedidos").focus();else o.card.focus();
+ say("✓ Ejemplo aplicado al pedido #"+o.id+". "+(archived(o)?"Ahora está en Historial: "+o.s+".":kind==="reject"?"Solicitud rechazada.":"Estado actualizado: "+states[o.s]+".")+" No se envió ninguna notificación.");
+});
+$("back").addEventListener("click",()=> $("confirm").close());
+$("filters").addEventListener("submit",event=>event.preventDefault());
+$("filters").addEventListener("input",filter);
+$("filters").addEventListener("reset",()=>setTimeout(filter,0));
+$("past-filter").addEventListener("change",history);
+$("threshold").addEventListener("change",paintAlerts);
+fixtures.forEach(cell);filter();history();paintTime();paintAlerts();
+setInterval(()=>{if($("auto").checked){paintTime();paintAlerts();}},20000);
+function route(){
+ const locationId=location.hash.slice(1);
+ document.querySelectorAll("nav a[aria-current]").forEach(a=> a.removeAttribute("aria-current"));
+ const loc=(locationId==="historial"?"historial":locationId==="pedidos"||locationId.startsWith("orden-")||locationId==="alertas"?"pedidos":locationId==="inicio"?"inicio":document.body.dataset.start);
+ document.querySelector('nav a[href="#'+loc+'"]').setAttribute("aria-current","location");
+ if(locationId==="historial"||locationId==="alertas") $(locationId).open=true;
+}
+window.addEventListener("hashchange",route);route();
+if(matchMedia("(max-width: 650px)").matches)$("menu").open=false;
+</script>
+</body>
+</html>

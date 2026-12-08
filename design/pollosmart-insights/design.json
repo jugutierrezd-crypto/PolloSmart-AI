@@ -1,0 +1,28 @@
+{
+  "title": "PolloSmart AI · Bloque 3",
+  "brief": "Tres alternativas para administrar productos, contrastar indicadores ilustrativos y consultar el historial sin exponer datos personales.",
+  "feature": "odd/tasks/dashboard-ux-ui.md",
+  "artboards": [
+    {
+      "file": "01-ruta-de-gestion.html",
+      "title": "Ruta de gestión",
+      "tradeoff": "El menú lateral aísla una tarea por vez; cruzar catálogo e informes requiere cambiar de pantalla.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-cuaderno-de-operacion.html",
+      "title": "Cuaderno de operación",
+      "tradeoff": "Un recorrido continuo deja comparar áreas sin cambiar de pantalla; hay más desplazamiento vertical.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "03-mesa-de-contraste.html",
+      "title": "Mesa de contraste",
+      "tradeoff": "Pares de métricas y un inspector en paralelo mantienen el contexto; en móvil se leen en secuencia.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

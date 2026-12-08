@@ -60,6 +60,38 @@ class AdminTests(unittest.TestCase):
             self.catalog.update_product(999, available=True)
         self.assertEqual(self.catalog.list_products(), before)
 
+    def test_invalid_catalog_creates_preserve_catalog_and_all_order_records(self):
+        order_id = self.order('invalid-product-guard')
+        self.restaurant.confirm_order(order_id)
+        self.restaurant.update_status(order_id, 'EN_PROCESO', actor='administrador')
+        self.restaurant.register_payment(order_id, 'Efectivo sintético', 1000)
+        products = self.catalog.list_products()
+        order = self.restaurant.get_order(order_id)
+        history = self.restaurant.history(order_id)
+        # The populated synthetic store includes items, payments, history and outbox.
+        before = self.path.read_bytes()
+        valid = dict(sku='new-special', name='Especial sintético', category='Carta',
+                     description='', price=1000, cost=500, chicken_quarters=2, available=True)
+        text_error = 'Expected non-empty text'
+        integer_error = 'Expected an integer between 0 and the SQLite integer limit'
+        for field, value, error in (
+            ('sku', ' ', text_error),
+            ('name', '', text_error),
+            ('category', None, text_error),
+            ('price', True, integer_error),
+            ('cost', -1, integer_error),
+            ('chicken_quarters', 2**63, integer_error),
+            ('available', '0', 'Availability must be true or false'),
+        ):
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(ValueError) as rejected:
+                    self.catalog.create_product(**dict(valid, **{field: value}))
+                self.assertEqual(str(rejected.exception), error)
+                self.assertEqual(self.catalog.list_products(), products)
+                self.assertEqual(self.restaurant.get_order(order_id), order)
+                self.assertEqual(self.restaurant.history(order_id), history)
+                self.assertEqual(self.path.read_bytes(), before)
+
     def test_expenses_reuse_validations_and_report_on_local_date(self):
         expense = self.analytics.register_expense('2026-05-02', ' Servicios ', ' Agua ', 300)
         self.assertEqual(self.restaurant.get_expense(expense), dict(id=expense, date='2026-05-02',

@@ -62,12 +62,24 @@ def recompute(path, start, end):
                  if inside(local_day(stamp)) and not discarded)
     received = sum(amount for stamp, amount in db.execute(
         "SELECT created_at, amount FROM payments WHERE status = 'RECIBIDO'") if inside(local_day(stamp)))
+    outstanding = 0
+    for order_id, total, created, status in db.execute(
+            "SELECT id, total, created_at, payment_status FROM orders WHERE status NOT IN ('BORRADOR', 'CANCELADO')"):
+        if status not in ('PENDIENTE', 'PARCIAL'):
+            continue
+        confirmed = db.execute("""SELECT min(changed_at) FROM order_history WHERE order_id = ?
+                                  AND new_status = 'EN_ESPERA' AND old_status IS NOT NULL""", (order_id,)).fetchone()[0]
+        paid = db.execute("SELECT coalesce(sum(amount), 0) FROM payments WHERE order_id = ? AND status = 'RECIBIDO'",
+                          (order_id,)).fetchone()[0]
+        if inside(local_day(confirmed or created)):
+            outstanding += max(0, total - paid)
     db.close()
     gross = sales - cost
     net = gross - expenses - losses
     return dict(completed_orders=orders, completed_sales=sales, product_cost=cost, operating_expenses=expenses,
                 cancellation_costs=losses, payments_received=received, gross=gross, net=net,
-                margin=f'{net / sales:.1%}' if sales else '—', by_category=dict(by_category))
+                margin=f'{net / sales:.1%}' if sales else '—', by_category=dict(by_category),
+                collections_due=outstanding)
 
 
 def panel(path, start, end):
@@ -84,7 +96,7 @@ def panel(path, start, end):
     return dict(**{k: totals[k] for k in ('completed_orders', 'completed_sales', 'product_cost', 'operating_expenses',
                                            'cancellation_costs', 'payments_received')},
                 gross=gross, net=net, margin=f'{net / sales:.1%}' if net is not None and sales else '—',
-                by_category=dict(by_category)), report
+                by_category=dict(by_category), collections_due=Analytics(path).collections(start, end)['due']), report
 
 
 class Checks:

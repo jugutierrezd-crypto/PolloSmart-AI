@@ -165,6 +165,43 @@ class Analytics:
                                                                  for order_id, (_, subtotal, _) in sales.items()),
                                       guidance=_GUIDANCE))
 
+    def collections(self, start_date=None, end_date=None):
+        """Money still to collect: confirmed, non-cancelled orders minus RECIBIDO payments.
+
+        Grouped by chosen method and by confirmation date in Bogotá (creation date if the event is
+        missing). It does not change any sales or profit figure.
+        """
+        start, end = _period(start_date, end_date)
+        result = dict(due=0, orders=0, delivered_due=0, delivered_orders=0, with_receipt=0, by_method={}, by_day={})
+        with transaction(self.path, write=False) as db:
+            for row in db.execute('''SELECT o.status, o.total, o.payment_method, o.created_at,
+                       (SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
+                        AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL) AS confirmed_at,
+                       (SELECT coalesce(sum(p.amount), 0) FROM payments p
+                        WHERE p.order_id = o.id AND p.status = 'RECIBIDO') AS received,
+                       EXISTS (SELECT 1 FROM payment_receipts r WHERE r.order_id = o.id) AS has_receipt
+                       FROM orders o WHERE o.status NOT IN ('BORRADOR', 'CANCELADO')
+                         AND o.payment_status IN ('PENDIENTE', 'PARCIAL')'''):
+                day = _local(row['confirmed_at'] or row['created_at']).date().isoformat()
+                due = row['total'] - row['received']
+                if due <= 0 or not _includes(day, start, end):
+                    continue
+                method = row['payment_method'] or 'sin método'
+                _increment(result, due=due, orders=1, with_receipt=row['has_receipt'])
+                if row['status'] == 'COMPLETADO':
+                    _increment(result, delivered_due=due, delivered_orders=1)
+                _increment(result['by_method'].setdefault(method, {}), orders=1, due=due)
+                _increment(result['by_day'].setdefault((day, method), {}), orders=1, due=due)
+        result['by_method'] = dict(sorted(result['by_method'].items()))
+        result['by_day'] = dict(sorted(result['by_day'].items()))
+        return result
+
+    def collections_csv(self, start_date=None, end_date=None):
+        """Outstanding amounts by confirmation date and method; no order IDs, names or contact data."""
+        rows = [(day, method, values['orders'], values['due'])
+                for (day, method), values in self.collections(start_date, end_date)['by_day'].items()]
+        return _csv(('fecha_confirmacion', 'metodo', 'pedidos', 'por_cobrar'), rows)
+
     def aggregate_csv(self, start_date=None, end_date=None):
         """Export aggregate metrics with product IDs, never mutable catalog text."""
         report = self.report(start_date, end_date)

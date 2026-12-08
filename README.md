@@ -146,6 +146,7 @@ El panel exige confirmar y escribir un motivo antes de cancelar; los pedidos env
 |---|---|
 | Ventas | Suma del total de pedidos entregados (estado `COMPLETADO`), por fecha de entrega en Bogotá. Sin historial de entrega se usa la creación y se indica en la metodología. No incluye borradores ni cancelados. |
 | Pagos recibidos | Suma de pagos `RECIBIDO` por fecha de pago. No equivale a ventas ni descuenta reembolsos. |
+| Cobranza pendiente | Por pedido confirmado y no cancelado con pago pendiente o parcial: total − pagos `RECIBIDO`. Se agrupa por método elegido y por fecha de confirmación en Bogotá. No cambia ventas ni utilidades; el CSV no lleva IDs ni datos personales. |
 | Costos y pollos | Costo = suma de cantidad × costo de la línea histórica. Pollos equivalentes = suma de cuartos históricos de cada línea ÷ 4. |
 | Utilidades | Bruta = ventas − costos directos. Neta estimada = bruta − gastos registrados − costos de cancelación incurridos. Margen neto = neta ÷ ventas; no aplica si ventas es cero. |
 | Promedio y productos | Promedio = ventas ÷ pedidos entregados. Productos más vendidos se ordena por unidades de las líneas entregadas. |
@@ -185,10 +186,10 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (594 pruebas y 143 subpruebas, offline):
+**Implementado y probado** (654 pruebas y 143 subpruebas, offline):
 
-- Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
-- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
+- Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), comprobantes de transferencia por el chat, confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
+- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
 - Avisos de Telegram persistentes, sin duplicar eventos, con reintentos.
 - Base de demostración FICTICIA de un mes y verificación independiente de las cifras.
 

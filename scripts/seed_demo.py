@@ -267,6 +267,18 @@ def seed(path, *, days=30, seed_value=2026, end=None, now=None, weekday_orders=1
             db.execute("UPDATE customers SET name = ? WHERE telegram_id = ?",
                        (f'{MARK} Cliente {letters(customer)}', telegram_id))
 
+    # Every other transfer still unpaid got a (FICTICIO) receipt through the bot's service.
+    with transaction(path, write=False) as db:
+        unpaid = db.execute('''SELECT o.id, c.telegram_id FROM orders o JOIN customers c ON c.id = o.customer_id
+                               WHERE o.payment_method = 'transferencia' AND o.status NOT IN ('BORRADOR', 'CANCELADO')
+                                 AND o.payment_status IN ('PENDIENTE', 'PARCIAL') ORDER BY o.id''').fetchall()
+    for order_id, telegram_id in unpaid[::2]:
+        demo.orders.attach_receipt(telegram_id, f'{MARK}-archivo-{order_id}', f'{MARK}-{order_id}', 'foto', order_id)
+    with transaction(path) as db:
+        db.execute('''UPDATE payment_receipts SET received_at = (SELECT datetime(min(h.changed_at), '+15 minutes')
+                      FROM order_history h WHERE h.order_id = payment_receipts.order_id
+                        AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL)''')
+
     sold_out = next(p for p in demo.products if p['sku'] == SOLD_OUT_SKU)
     Catalog(path).update_product(sold_out['id'], available=False)
     with transaction(path) as db:

@@ -27,7 +27,7 @@ HISTORY_STATES = (*HISTORY_DEFAULT, 'BORRADOR', *ACTIVE_STATES)
 PENDING_VIEW = 'Solicitudes pendientes'
 ATTENTION_VIEW = 'Requieren atención'
 ATTENTION_PAGE_SIZE = 12
-FILTERS = ('start', 'end', 'search', 'states', 'method', 'position', 'layout', 'explicit-dates')
+FILTERS = ('start', 'end', 'search', 'states', 'method', 'unpaid', 'position', 'layout', 'explicit-dates')
 PAUSED_LISTING = 'paused-order-listing'
 
 
@@ -318,7 +318,8 @@ def _discard_paused_listing():
 
 def _listing_card_data(row):
     # The paused snapshot needs only list-safe fields, not the private order record.
-    return {key: row[key] for key in ('id', 'status', 'created_at', 'confirmed_at', 'request_status', 'items')}
+    return {key: row[key] for key in ('id', 'status', 'created_at', 'confirmed_at', 'request_status', 'items',
+                                      'payment_method', 'payment_status')}
 
 
 def _attention_listing(path, expiry):
@@ -413,6 +414,8 @@ def orders(path, page, export=None, *, expiry):
                               key=f'{view}-method', **on_filter)
         layout = st.radio('Disposición', ['Tablero', 'Lista compacta'], horizontal=True,
                           key=f'{view}-layout', **on_filter)
+    unpaid = False if pending else st.checkbox('Solo con pago pendiente', key=f'{view}-unpaid', help=(
+        'Pedidos confirmados y no cancelados que todavía no se cobraron por completo.'), **on_filter)
     st.button('Limpiar filtros', on_click=reset_order_filters, args=(view,))
     if page == 'Historial' and export is not None:
         from dashboard.views.reports import discard_history_export
@@ -440,7 +443,7 @@ def orders(path, page, export=None, *, expiry):
             # Redraw the date widgets outside this fragment. Detail forms never run here.
             st.rerun()
         groups = [(status,) for status in statuses] if layout == 'Tablero' else [statuses]
-        query = (path, today, start, end, view, statuses, search, method, number, layout)
+        query = (path, today, start, end, view, statuses, search, method, unpaid, number, layout)
         # Explicit query changes still fetch normally; unrelated reruns reuse the visible page.
         if snapshot and snapshot['query'] == query:
             pages = snapshot['pages']
@@ -448,7 +451,7 @@ def orders(path, page, export=None, *, expiry):
             with st.spinner('Cargando historial…') if page == 'Historial' else nullcontext():
                 pages = [order_page(path, start, end, statuses=group, search=search, method=method,
                                     offset=(number - 1) * 12, size=12, pending_only=pending,
-                                    active_board=active_board) for group in groups]
+                                    active_board=active_board, unpaid_only=unpaid) for group in groups]
             if paused:
                 st.session_state[PAUSED_LISTING] = {
                     'window': (path, today), 'earliest': earliest, 'query': query,

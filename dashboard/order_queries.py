@@ -10,6 +10,7 @@ ACTIVE_STATES = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')
 CONFIRMED_AT = '''(SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
                    AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL)'''
 PENDING = "r.status = 'PENDIENTE' AND r.rejected_at IS NULL"
+UNPAID = "o.status NOT IN ('BORRADOR', 'CANCELADO') AND o.payment_status IN ('PENDIENTE', 'PARCIAL')"
 DISPLAY_NAME = 'coalesce(o.customer_name, c.name)'
 DISPLAY_PHONE = 'coalesce(o.customer_phone, c.phone)'
 
@@ -58,7 +59,7 @@ def order_contact(path, order_id):
 
 
 def order_page(path, start, end, *, statuses, search='', method=None, offset=0, size=40,
-               pending_only=False, active_board=False):
+               pending_only=False, active_board=False, unpaid_only=False):
     if not statuses or end < start:
         return [], False
     lower = datetime.combine(start, time.min, BOGOTA).astimezone(UTC)
@@ -81,6 +82,8 @@ def order_page(path, start, end, *, statuses, search='', method=None, offset=0, 
     if method:
         clauses.append('o.payment_method = ?')
         params.append(method)
+    if unpaid_only:  # Money still to collect: confirmed, not cancelled, not fully paid.
+        clauses.append(UNPAID)
     if pending_only:
         clauses.append(PENDING)
     ordering = 'coalesce(confirmed_at, o.created_at), o.id' if active_board else 'o.created_at DESC, o.id DESC'

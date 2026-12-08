@@ -127,7 +127,7 @@ orders({str(board.path)!r}, 'Pedidos', expiry=float('inf'))
                 assert runs == [ui.REFRESH_SECONDS]
                 app.checkbox(key='auto-refresh').uncheck().run()
             else:
-                assert not app.checkbox
+                assert [box.key for box in app.checkbox] == ['Pedidos-unpaid']  # No auto-refresh toggle.
                 assert 'Esta versión admite solo actualización manual.' in [caption.value for caption in app.caption]
             app.text_input(key='Pedidos-search').set_value('Persona')
             app.multiselect(key='Pedidos-states').set_value(['EN_ESPERA'])

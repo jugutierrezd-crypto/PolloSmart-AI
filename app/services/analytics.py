@@ -13,7 +13,7 @@ _METRICS = ('completed_orders', 'completed_sales', 'product_cost', 'chicken_quar
             'payments_received', 'cancellation_costs', 'refunds', 'operating_expenses')
 _ORDER_HEADER = ('created_date', 'status', 'subtotal', 'delivery_fee', 'discount', 'total')
 _GUIDANCE = (
-    'Ventas: pedidos completados por fecha de finalización; si falta el historial, se usa la fecha de creación.',
+    'Ventas: pedidos entregados por fecha de entrega; si falta el historial, se usa la fecha de creación.',
     'Los estados son los actuales de los pedidos creados en el período; no son una reconstrucción histórica.',
     'Los cobros recibidos se agrupan por fecha de pago; los costos de cancelación y reembolsos, '
     'por fecha de cancelación; los gastos, por su fecha registrada. No equivalen a ventas.',

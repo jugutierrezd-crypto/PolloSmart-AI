@@ -213,7 +213,7 @@ def test_incomplete_historical_items_suppress_utility_and_chicken_precision(repo
     assert shown['Costos directos'] == 'Incompletos'
     assert all(shown[label] == '—' for label in ('Utilidad bruta', 'Utilidad neta estimada', 'Margen neto estimado', 'Pollos equivalentes'))
     assert values(app.warning) == [
-        'Hay 1 pedidos completados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.',
+        'Hay 1 pedidos entregados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.',
     ]
     assert snapshot(path) == before
 

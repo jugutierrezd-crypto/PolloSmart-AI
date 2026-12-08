@@ -91,3 +91,15 @@ orders(os.environ['NAMES_DB'], 'Pedidos', expiry=monotonic() + 3600)
     assert any('En espera → En preparación' in t for t in timeline)
     assert any('En preparación → En camino' in t for t in timeline)
     assert any(b.label == 'Marcar como entregado' for b in app.button)
+
+
+def test_panel_texts_name_the_state_as_customers_see_it():
+    """«Ventas completadas» is the finance term; texts about the order state say «entregado(s)» and «en camino»."""
+    sources = [*(ROOT / 'dashboard').rglob('*.py'), ROOT / 'app' / 'services' / 'analytics.py']
+    old = re.compile(r'pedidos? completados?|enviado o completado|[Ll]os completados|fecha de finalización')
+    assert [str(p.relative_to(ROOT)) for p in sources if old.search(p.read_text())] == []
+
+
+def test_finance_guidance_explains_sales_are_delivered_orders():
+    from app.services.analytics import _GUIDANCE
+    assert _GUIDANCE[0].startswith('Ventas: pedidos entregados por fecha de entrega')

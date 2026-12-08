@@ -120,7 +120,7 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 |---|---|
 | Inicio | Ventas y utilidad de hoy, pedidos activos, alerta de **pedidos nuevos** y cola de **pedidos que requieren atención** (demorados o con solicitud de cancelación). Se actualiza cada 20 s. |
 | Pedidos | Tablero por estado con acciones de estado, cancelación y solicitudes. Cada tarjeta distingue **método elegido** de **pago recibido**; el detalle tiene **Registrar pago recibido** (total o parcial, sin superar el saldo). |
-| Historial | Pedidos completados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. En el detalle se puede registrar el pago de un pedido completado. |
+| Historial | Pedidos entregados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. En el detalle se puede registrar el pago de un pedido entregado. |
 | Productos | Alta y edición de productos; botón **Marcar agotado / Volver a ofrecer**. Los cambios aplican a pedidos futuros. |
 | Estadísticas | Ventas, rentabilidad, productos y cancelaciones por período, comparación con el período anterior, registro de gastos y CSV sin datos personales. |
 | Asistente IA | Vista de lo que se podrá preguntar; todavía no está conectado. |
@@ -143,11 +143,11 @@ El panel exige confirmar y escribir un motivo antes de cancelar; los pedidos env
 
 | Indicador | Fórmula y fecha |
 |---|---|
-| Ventas | Suma del total de pedidos completados, por fecha de finalización en Bogotá. Sin historial de finalización se usa la creación y se indica en la metodología. No incluye borradores ni cancelados. |
+| Ventas | Suma del total de pedidos entregados (estado `COMPLETADO`), por fecha de entrega en Bogotá. Sin historial de entrega se usa la creación y se indica en la metodología. No incluye borradores ni cancelados. |
 | Pagos recibidos | Suma de pagos `RECIBIDO` por fecha de pago. No equivale a ventas ni descuenta reembolsos. |
 | Costos y pollos | Costo = suma de cantidad × costo de la línea histórica. Pollos equivalentes = suma de cuartos históricos de cada línea ÷ 4. |
 | Utilidades | Bruta = ventas − costos directos. Neta estimada = bruta − gastos registrados − costos de cancelación incurridos. Margen neto = neta ÷ ventas; no aplica si ventas es cero. |
-| Promedio y productos | Promedio = ventas ÷ pedidos completados. Productos más vendidos se ordena por unidades de las líneas completadas. |
+| Promedio y productos | Promedio = ventas ÷ pedidos entregados. Productos más vendidos se ordena por unidades de las líneas entregadas. |
 | Tasa de cancelación | Pedidos hoy cancelados ÷ pedidos no descartados creados en el período. Valor y costos efectivos se agrupan por fecha de cancelación y se muestran por separado. |
 | Horas de demanda | Cantidad de pedidos según hora de confirmación en Bogotá; sin evento histórico se usa la creación. |
 

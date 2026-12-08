@@ -183,7 +183,7 @@ def period_panel(panel, label, start, end):
         yield
 
 def sales_view(periods, rows, *, compare):
-    st.caption('Ventas completadas por fecha de finalización; pagos recibidos por fecha de registro del cobro. '
+    st.caption('Ventas completadas por fecha de entrega; pagos recibidos por fecha de registro del cobro. '
                'Un pago puede corresponder a otro período. No se suman.')
     sale, payment = 'Ventas completadas', 'Pagos recibidos'
     keys = ((sale, 'completed_sales'), (payment, 'payments_received'))
@@ -229,7 +229,7 @@ def profitability_view(periods, rows, *, compare):
         totals = report['totals']
         incomplete = report['completeness']['incomplete_order_items']
         if incomplete:
-            st.warning(f'{label}: hay {incomplete} pedidos completados con líneas históricas incompletas. '
+            st.warning(f'{label}: hay {incomplete} pedidos entregados con líneas históricas incompletas. '
                        'No se muestran los costos directos ni la utilidad.')
         if totals['completed_orders'] or totals['operating_expenses'] or totals['cancellation_costs']:
             indicators.append([('Costos directos', totals['product_cost'] if not incomplete else None),
@@ -268,7 +268,7 @@ def ranked_products(report):
 
 def products_view(periods, rows, names):
     labels = product_labels(names, (report for _, _, _, report in periods))
-    st.caption('Unidades de pedidos completados por fecha de finalización. Cero significa que no hay unidades '
+    st.caption('Unidades de pedidos entregados por fecha de entrega. Cero significa que no hay unidades '
                'registradas en esa franja; no mide demanda insatisfecha. Los mapas comparten la misma escala.')
     peak = max((n for _, _, _, report in periods for n in report['sold_by_weekday_hour'].values()), default=1)
     for panel, (label, start, end, report) in period_panels(periods):
@@ -408,7 +408,7 @@ def legacy_report(service, today, start, end, report, names, *, finance):
                 ('Ventas completadas (pedidos)', completed)])
     metric_row([(state_label(key), value) for key, value in states.items()])
     if incomplete:
-        st.warning(f'Hay {incomplete} pedidos completados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.')
+        st.warning(f'Hay {incomplete} pedidos entregados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.')
     st.caption('Las utilidades dependen de los costos y gastos registrados. Un valor cero no demuestra que no existan gastos.')
     daily = [(day, m['completed_sales']) for day, m in report['by_date'].items() if m['completed_orders']]
     labels = product_labels(names, (report,))

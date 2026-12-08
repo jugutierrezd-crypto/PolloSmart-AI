@@ -188,7 +188,7 @@ def reject_pending(restaurant, status):
         assert str(exc.value) == 'Cancellation not authorized; sent orders require separate handling'
         assert snapshot(restaurant, order_id) == unchanged
     assert [item.value for item in app.info] == [
-        'No se puede cancelar un pedido enviado o completado desde este panel. Es posible rechazar su solicitud.']
+        'No se puede cancelar un pedido en camino o entregado desde este panel. Es posible rechazar su solicitud.']
     submit_cancel(app, 'Rechazar solicitud')
     assert not app.error
     assert [item.value for item in app.success] == ['Operación registrada.']

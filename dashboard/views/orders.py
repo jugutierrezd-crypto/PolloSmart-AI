@@ -258,7 +258,7 @@ def _cancellation_form(restaurant, order, request):
     if not allowed and not pending:
         return
     if not allowed:
-        st.info('No se puede cancelar un pedido enviado o completado desde este panel. Es posible rechazar su solicitud.')
+        st.info('No se puede cancelar un pedido en camino o entregado desde este panel. Es posible rechazar su solicitud.')
     order_id = order['id']
     st.subheader('Gestionar cancelación')
     if pending:
@@ -373,9 +373,9 @@ def orders(path, page, export=None, *, expiry):
     active_board = view == 'Pedidos'
     pending = view == PENDING_VIEW
     if active_board:
-        st.caption('Desde la confirmación más antigua. Los completados y cancelados están en Historial.')
+        st.caption('Desde la confirmación más antigua. Los entregados y cancelados están en Historial.')
     elif page == 'Historial':
-        st.caption('Por defecto se muestran los completados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
+        st.caption('Por defecto se muestran los entregados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
         st.caption('El listado no muestra datos de contacto. Abrí el detalle de un pedido solo cuando lo necesites.')
 
     today = datetime.now(BOGOTA).date()

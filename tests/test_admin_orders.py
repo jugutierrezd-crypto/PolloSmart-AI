@@ -53,7 +53,7 @@ def test_concurrent_v2_migration_repairs_only_confirmed_unpaid(tmp_path):
         ('cliente', 'EN_ESPERA'), ('migracion_v2', 'BORRADOR'), ('migracion_v3', 'EN_ESPERA')]
     assert service.get_order(1)['payments'] == []
     with transaction(path, write=False) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 3
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 4
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
     backup, = tmp_path.glob('legacy.sqlite3.*.bak')
     with sqlite3.connect(f'{backup.as_uri()}?mode=ro', uri=True) as db:

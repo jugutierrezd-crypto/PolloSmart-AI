@@ -3,6 +3,8 @@ import re
 from uuid import uuid4
 
 from app.database.sqlite import transaction
+
+MAX_RECEIPTS = 5  # Per order: enough for retries, bounded against spam.
 from app.services.restaurant import (
     append_product, confirm_draft, find, integer, order_rows, record_cancellation,
     record_status, text,
@@ -59,6 +61,42 @@ class CustomerOrders:
     def products(self):
         return [{k: p[k] for k in ('id', 'name', 'description', 'category', 'price')}
                 for p in self.restaurant.available_products()]
+
+    def attach_receipt(self, telegram_id, file_id, unique_id, kind, order_id=None):
+        """Link a Telegram file reference to the sender's order that still owes money.
+
+        Picks the given order (if it is theirs and unpaid) or their latest unpaid one, preferring
+        transfers. Returns None when there is no such order; never stores the image itself.
+        """
+        if kind not in ('foto', 'documento') or not all(
+                isinstance(v, str) and 0 < len(v) <= 300 for v in (file_id, unique_id)):
+            raise ValueError('No pude leer ese archivo. Probá enviarlo de nuevo como foto.')
+        if order_id is not None and not 1 <= order_id <= 2**63 - 1:
+            return None
+        with transaction(self.restaurant.path) as db:
+            order = db.execute('''SELECT o.id, o.total FROM orders o JOIN customers c ON c.id = o.customer_id
+                                  WHERE c.telegram_id = ? AND o.status NOT IN ('BORRADOR', 'CANCELADO')
+                                    AND o.payment_status IN ('PENDIENTE', 'PARCIAL') AND (? IS NULL OR o.id = ?)
+                                  ORDER BY o.payment_method = 'transferencia' DESC, o.id DESC LIMIT 1''',
+                               (telegram_id, order_id, order_id)).fetchone()
+            if order is None:
+                return None
+            existing = db.execute('SELECT id FROM payment_receipts WHERE order_id = ? AND file_unique_id = ?',
+                                  (order['id'], unique_id)).fetchone()
+            if existing:
+                return {'order_id': order['id'], 'total': order['total'], 'receipt_id': existing['id'], 'new': False}
+            if db.execute('SELECT count(*) FROM payment_receipts WHERE order_id = ?',
+                          (order['id'],)).fetchone()[0] >= MAX_RECEIPTS:
+                raise ValueError(f"Ya recibimos {MAX_RECEIPTS} comprobantes para el pedido #{order['id']}. "
+                                 'El restaurante los está revisando.')
+            receipt = db.execute('''INSERT INTO payment_receipts (order_id, file_id, file_unique_id, kind)
+                                    VALUES (?, ?, ?, ?)''', (order['id'], file_id, unique_id, kind)).lastrowid
+            return {'order_id': order['id'], 'total': order['total'], 'receipt_id': receipt, 'new': True}
+
+    def receipt_forwarded(self, receipt_id):
+        with transaction(self.restaurant.path) as db:
+            db.execute('UPDATE payment_receipts SET forwarded_at = CURRENT_TIMESTAMP WHERE id = ?',
+                       (integer(receipt_id, 1),))
 
     def sold_out(self):
         """Products hidden from the menu, so the bot can explain instead of saying it does not know them."""

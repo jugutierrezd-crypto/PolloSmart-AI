@@ -17,7 +17,7 @@ def make_closed_wal(path):
     initialize(path)
     with closing(sqlite3.connect(path)) as db:
         assert db.execute('PRAGMA journal_mode = WAL').fetchone() == ('wal',)
-        db.execute('PRAGMA user_version = 3')
+        db.execute('PRAGMA user_version = 4')
     assert list(path.parent.iterdir()) == [path]
 
 
@@ -28,7 +28,7 @@ def test_readiness_cannot_validate_transient_inode(tmp_path, monkeypatch):
     initialize(configured)
     initialize(ready)
     with closing(sqlite3.connect(configured)) as db:
-        db.execute('PRAGMA user_version = 4')
+        db.execute('PRAGMA user_version = 5')
     original = configured.stat()
     before = configured.read_bytes(), ready.read_bytes()
     connect = sqlite3.connect
@@ -40,7 +40,7 @@ def test_readiness_cannot_validate_transient_inode(tmp_path, monkeypatch):
         ready.rename(configured)
         try:
             db = connect(path, *args, **kwargs)
-            assert db.execute('PRAGMA user_version').fetchone() == (3,)
+            assert db.execute('PRAGMA user_version').fetchone() == (4,)
             return db
         finally:
             configured.rename(ready)
@@ -64,7 +64,7 @@ def test_wal_version_cannot_change_between_validation_and_lock_release(tmp_path,
     def try_future_commit():
         with closing(connect(path, timeout=0)) as writer, writer:
             try:
-                writer.execute('PRAGMA user_version = 4')
+                writer.execute('PRAGMA user_version = 5')
             except sqlite3.OperationalError as error:
                 assert error.sqlite_errorcode == sqlite3.SQLITE_BUSY
                 attempts.append('blocked')
@@ -101,7 +101,7 @@ def test_wal_version_cannot_change_between_validation_and_lock_release(tmp_path,
     with monkeypatch.context() as patches:
         patches.setattr(sqlite3, 'connect', lambda *a, **kw: connect(*a, factory=CheckingConnection, **kw))
         assert initialize(path) is None
-    assert (attempts, version(path)) == (['blocked'], 3)
+    assert (attempts, version(path)) == (['blocked'], 4)
     assert list(tmp_path.iterdir()) == [path]
 
 

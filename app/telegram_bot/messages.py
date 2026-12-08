@@ -28,7 +28,8 @@ PAYMENT_METHODS = {
     'transferencia': '🏦 Transferencia: te damos los datos y enviás el comprobante.',
 }
 PROMPTS['payment'] = '💳 ¿Cómo querés pagar?\n' + '\n'.join(PAYMENT_METHODS.values()) + f'\n\n{PAYMENT_NOTE}'
-TRANSFER_GENERIC = 'El restaurante te va a enviar los datos para transferir. Guardá el comprobante para enviarlo.'
+TRANSFER_GENERIC = 'El restaurante te va a enviar los datos para transferir.'
+RECEIPT_HINT = 'Cuando transfieras, mandá el comprobante por este chat (foto o PDF).'
 ICONS = {'BORRADOR': '📝', 'EN_ESPERA': '⏳', 'EN_PROCESO': '👨‍🍳', 'ENVIADO': '🛵', 'COMPLETADO': '✅', 'CANCELADO': '❌'}
 STATUS = {code: f'{ICONS[code]} {name}' for code, name in STATE_NAMES.items()}
 
@@ -106,8 +107,9 @@ def confirmation_text(order, transfer_info=None):
         lines.append(f"💵 Pagás {cop(order['total'])} en efectivo al recibir.")
     elif payment == 'transferencia':
         lines.append(f"🏦 Total a transferir: {cop(order['total'])}.")
-        lines.append(f'Datos para transferir: {transfer_info}\nDespués enviá el comprobante al restaurante.'
+        lines.append(f'Datos para transferir: {transfer_info}'
                      if transfer_info else TRANSFER_GENERIC)
+        lines.append(RECEIPT_HINT)
     if payment in PAYMENT_METHODS:
         lines.append(PAYMENT_NOTE)
     return '\n'.join(lines)

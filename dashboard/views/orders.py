@@ -8,7 +8,7 @@ import streamlit as st
 from app.order_states import STATE_NAMES, state_name
 from app.services.restaurant import NEXT_STATUS, Restaurant
 from dashboard.order_queries import (ACTIVE_STATES, BOGOTA, attention_orders, earliest_order_date,
-                                     order_contact, order_page, payment_methods)
+                                     order_contact, order_page, order_receipts, payment_methods)
 from dashboard.ui import automatic_refresh_available, preserve_widgets, refresh_region, waiting_threshold
 
 STATES = {
@@ -27,7 +27,7 @@ HISTORY_STATES = (*HISTORY_DEFAULT, 'BORRADOR', *ACTIVE_STATES)
 PENDING_VIEW = 'Solicitudes pendientes'
 ATTENTION_VIEW = 'Requieren atención'
 ATTENTION_PAGE_SIZE = 12
-FILTERS = ('start', 'end', 'search', 'states', 'method', 'position', 'layout', 'explicit-dates')
+FILTERS = ('start', 'end', 'search', 'states', 'method', 'unpaid', 'position', 'layout', 'explicit-dates')
 PAUSED_LISTING = 'paused-order-listing'
 
 
@@ -116,7 +116,7 @@ def card(row, *, now, active_board=False, history=False):
         if row['items']:
             st.text('\n'.join(f"{item['quantity']} × {item['product_name']}" for item in row['items']))
         if status != 'BORRADOR':
-            st.caption(payment_line(row))
+            st.caption(payment_line(row) + (' · 📎 Comprobante recibido' if row.get('receipts') else ''))
         if active_board:
             if row['confirmed_at']:
                 minutes = max(0, int((now - local_time(row['confirmed_at'])).total_seconds()) // 60)
@@ -163,6 +163,13 @@ def _detail(path, page, order_id):
             f"Observaciones: {order['notes'] or '—'}")
     st.text(f"Total: {cop(order['total'])}\n{payment_line(order)}\n"
             'El método es lo que eligió el cliente; el pago cuenta como recibido solo cuando se registra.')
+    receipts = order_receipts(path, order_id)
+    for receipt in receipts:
+        where = ('reenviado al chat del restaurante' if receipt['forwarded_at']
+                 else 'sin reenviar: configurá POLLOSMART_RECEIPTS_CHAT_ID en el bot para verlo')
+        st.text(f"📎 Comprobante ({receipt['kind']}) · {local_time(receipt['received_at']):%d/%m/%Y %H:%M} · {where}")
+    if receipts:
+        st.caption('Revisá el comprobante en Telegram y, si el dinero llegó, registralo abajo como pago recibido.')
     if order['items']:
         st.table(pd.DataFrame([{'Producto (ID)': i['product_id'], 'Cantidad': i['quantity'],
                                'Precio unitario': cop(i['unit_price'])} for i in order['items']]))
@@ -318,7 +325,8 @@ def _discard_paused_listing():
 
 def _listing_card_data(row):
     # The paused snapshot needs only list-safe fields, not the private order record.
-    return {key: row[key] for key in ('id', 'status', 'created_at', 'confirmed_at', 'request_status', 'items')}
+    return {key: row[key] for key in ('id', 'status', 'created_at', 'confirmed_at', 'request_status', 'items',
+                                      'payment_method', 'payment_status', 'receipts')}
 
 
 def _attention_listing(path, expiry):
@@ -413,6 +421,8 @@ def orders(path, page, export=None, *, expiry):
                               key=f'{view}-method', **on_filter)
         layout = st.radio('Disposición', ['Tablero', 'Lista compacta'], horizontal=True,
                           key=f'{view}-layout', **on_filter)
+    unpaid = False if pending else st.checkbox('Solo con pago pendiente', key=f'{view}-unpaid', help=(
+        'Pedidos confirmados y no cancelados que todavía no se cobraron por completo.'), **on_filter)
     st.button('Limpiar filtros', on_click=reset_order_filters, args=(view,))
     if page == 'Historial' and export is not None:
         from dashboard.views.reports import discard_history_export
@@ -440,7 +450,7 @@ def orders(path, page, export=None, *, expiry):
             # Redraw the date widgets outside this fragment. Detail forms never run here.
             st.rerun()
         groups = [(status,) for status in statuses] if layout == 'Tablero' else [statuses]
-        query = (path, today, start, end, view, statuses, search, method, number, layout)
+        query = (path, today, start, end, view, statuses, search, method, unpaid, number, layout)
         # Explicit query changes still fetch normally; unrelated reruns reuse the visible page.
         if snapshot and snapshot['query'] == query:
             pages = snapshot['pages']
@@ -448,7 +458,7 @@ def orders(path, page, export=None, *, expiry):
             with st.spinner('Cargando historial…') if page == 'Historial' else nullcontext():
                 pages = [order_page(path, start, end, statuses=group, search=search, method=method,
                                     offset=(number - 1) * 12, size=12, pending_only=pending,
-                                    active_board=active_board) for group in groups]
+                                    active_board=active_board, unpaid_only=unpaid) for group in groups]
             if paused:
                 st.session_state[PAUSED_LISTING] = {
                     'window': (path, today), 'earliest': earliest, 'query': query,

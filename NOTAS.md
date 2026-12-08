@@ -123,3 +123,11 @@ Commits: `2be8663`, `7805b70`.
 
 - Decisión: «Ventas completadas» se mantiene (término financiero). Los textos que nombran el estado del pedido pasan a «entregados», «en camino» y «fecha de entrega» (panel, guía de `analytics.py` y README). Fórmulas sin cambios.
 - Pruebas: 2 nuevas en `tests/test_state_names.py` (guarda contra los textos viejos); 2 expectativas actualizadas. Suite: 596 pasadas, 143 subpruebas.
+
+## Rama feat/cobranza (2026-12-08)
+
+- `f77fc5e` Filtro «Solo con pago pendiente» en Pedidos e Historial; arreglo del modo pausado, que perdía los datos de pago.
+- `269471a` Comprobantes de transferencia: foto o PDF por el chat → pedido pendiente del cliente (o el número del texto), copia al chat `POLLOSMART_RECEIPTS_CHAT_ID`, «📎 Comprobante recibido» en el panel. Esquema v4 (`payment_receipts`) con copia `.bak` al migrar desde v3.
+- `c02e9d5` Cobranza pendiente en Estadísticas: por método, por día, entregados sin cobrar y CSV sin datos personales.
+- Suite: 654 pruebas y 143 subpruebas. PR #2 abierto.
+- Pendiente: probar con el bot real (enviar foto y PDF) y configurar el chat del restaurante.

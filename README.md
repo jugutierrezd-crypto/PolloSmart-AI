@@ -14,7 +14,7 @@ El bot funciona por reglas, sin proveedor de IA. Hay un modo inteligente opciona
 |---|---|---|
 | Bot de Telegram | Carta por categorías, carrito, datos de entrega, resumen con total, elección de pago, confirmación, seguimiento y cancelaciones. | `app/telegram_bot/`, `app/tools/`, `app/services/customer_orders.py` |
 | Panel web | Inicio con alertas, tablero de pedidos, historial, productos (con agotados), estadísticas, finanzas, gastos y CSV. Acceso con contraseña. | `dashboard/` |
-| SQLite | Catálogo, clientes, pedidos, historial de estados, pagos, cancelaciones, gastos y cola de avisos de Telegram. Esquema versionado (v3). | `app/database/` |
+| SQLite | Catálogo, clientes, pedidos, historial de estados, pagos, cancelaciones, gastos y cola de avisos de Telegram. Esquema versionado (v4). | `app/database/` |
 | Servicios | Reglas de negocio compartidas: pedidos, catálogo, finanzas y avisos. | `app/services/` |
 
 ## Instalación
@@ -40,6 +40,7 @@ No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pon
 | `TELEGRAM_BOT_TOKEN` | Token del bot. Solo en la terminal del bot. | obligatoria para el bot |
 | `POLLOSMART_DELIVERY_FEE` | Domicilio en COP enteros. | `5000` |
 | `POLLOSMART_TRANSFER_INFO` | Datos para transferir que el bot muestra tras un pedido por transferencia (texto, hasta 300 caracteres). Sin ella usa un texto genérico y lo avisa en el registro. | sin definir |
+| `POLLOSMART_RECEIPTS_CHAT_ID` | Chat de Telegram del restaurante (un grupo o tu chat con el bot) donde el bot copia los comprobantes de transferencia. Sin ella, el panel igual muestra que llegó un comprobante. | sin definir |
 | `POLLOSMART_AI_MODE` | `deterministic` (reglas) o `intelligent`. | `deterministic` |
 | `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY` | Solo en modo inteligente. | sin definir |
 
@@ -50,10 +51,10 @@ No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pon
 ```bash
 source .venv/bin/activate
 export POLLOSMART_DB="$PWD/data/pollosmart-telegram-test.sqlite3"
-python -m app.database.sqlite        # crea o actualiza a v3; también acepta --db RUTA
+python -m app.database.sqlite        # crea o actualiza a v4; también acepta --db RUTA
 ```
 
-Si la base es v1 o v2, la actualización guarda antes una copia privada `*.bak`. Protegela: contiene los mismos datos personales. Detené bot y panel antes de actualizar.
+Si la base es v1, v2 o v3, la actualización guarda antes una copia privada `*.bak`. Protegela: contiene los mismos datos personales. Detené bot y panel antes de actualizar.
 
 ### Panel
 
@@ -111,7 +112,7 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 2. **Datos:** nombre, teléfono, dirección y observaciones, paso a paso. «cancelar», «inicio» o «volver» salen en cualquier paso y conservan el carrito.
 3. **Pago:** «Efectivo: pagás al recibir» o «Transferencia: te damos los datos y enviás el comprobante».
 4. **Resumen:** productos, subtotal, domicilio, descuento, **TOTAL A PAGAR**, dirección y método. Botones Confirmar / Cambiar / Cancelar.
-5. **Confirmación:** el pedido queda **En espera** y **sin pagar**: «el pago se confirma cuando el restaurante lo reciba». Confirmar dos veces no duplica el pedido.
+5. **Confirmación:** el pedido queda **En espera** y **sin pagar**: «el pago se confirma cuando el restaurante lo reciba». Confirmar dos veces no duplica el pedido. Con transferencia, el cliente manda el **comprobante** (foto o PDF) por el mismo chat: se asocia a su pedido pendiente (o al número que escriba en el texto) y se copia al chat del restaurante. Solo se guarda la referencia de Telegram, nunca la imagen.
 6. **Seguimiento:** mensaje propio por estado (En espera, En preparación, En camino, Entregado, Cancelado), con el estado del pago y botón Actualizar. También responde en medio de la compra, sin perder los datos. Los avisos automáticos llegan una vez por cambio de estado.
 
 ## Uso del panel
@@ -145,6 +146,7 @@ El panel exige confirmar y escribir un motivo antes de cancelar; los pedidos env
 |---|---|
 | Ventas | Suma del total de pedidos entregados (estado `COMPLETADO`), por fecha de entrega en Bogotá. Sin historial de entrega se usa la creación y se indica en la metodología. No incluye borradores ni cancelados. |
 | Pagos recibidos | Suma de pagos `RECIBIDO` por fecha de pago. No equivale a ventas ni descuenta reembolsos. |
+| Cobranza pendiente | Por pedido confirmado y no cancelado con pago pendiente o parcial: total − pagos `RECIBIDO`. Se agrupa por método elegido y por fecha de confirmación en Bogotá. No cambia ventas ni utilidades; el CSV no lleva IDs ni datos personales. |
 | Costos y pollos | Costo = suma de cantidad × costo de la línea histórica. Pollos equivalentes = suma de cuartos históricos de cada línea ÷ 4. |
 | Utilidades | Bruta = ventas − costos directos. Neta estimada = bruta − gastos registrados − costos de cancelación incurridos. Margen neto = neta ÷ ventas; no aplica si ventas es cero. |
 | Promedio y productos | Promedio = ventas ÷ pedidos entregados. Productos más vendidos se ordena por unidades de las líneas entregadas. |
@@ -184,15 +186,14 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (594 pruebas y 143 subpruebas, offline):
+**Implementado y probado** (654 pruebas y 143 subpruebas, offline):
 
-- Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
-- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
+- Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), comprobantes de transferencia por el chat, confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
+- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
 - Avisos de Telegram persistentes, sin duplicar eventos, con reintentos.
 - Base de demostración FICTICIA de un mes y verificación independiente de las cifras.
 
 **Pendiente:**
 
-- Guardar el comprobante de transferencia: hoy, si el cliente manda una foto o un archivo, el bot le explica que lo envíe al restaurante; no se almacena (decidir dónde y por cuánto tiempo guardarlo, porque contiene datos personales).
 - Agente administrativo (vista Asistente IA) y evaluación con un modelo real.
 - Verificación manual con el bot real en Telegram y del panel en un celular (375 px).

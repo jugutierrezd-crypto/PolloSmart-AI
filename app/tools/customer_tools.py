@@ -13,6 +13,12 @@ class CustomerTools:
     def sold_out(self):
         return self._orders.sold_out()
 
+    def attach_receipt(self, file_id, unique_id, kind, order_id=None):
+        return self._orders.attach_receipt(self._sender, file_id, unique_id, kind, order_id)
+
+    def receipt_forwarded(self, receipt_id):
+        return self._orders.receipt_forwarded(receipt_id)
+
     def create_draft(self):
         return self._orders.draft(self._sender, create=True)
 

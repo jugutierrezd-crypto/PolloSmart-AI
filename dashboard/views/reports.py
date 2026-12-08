@@ -360,6 +360,38 @@ def statistics(service, start, end, report, names):
         st.info('No hay registros para esta vista en los períodos consultados.')
 
 
+COLLECTION_METHODS = {'efectivo': 'Efectivo', 'transferencia': 'Transferencia', 'MIXTO': 'Efectivo y transferencia',
+                      'sin método': 'Sin método'}
+
+
+def collections_view(service, start, end):
+    """Outstanding money by method and day; payments are recorded from each order's detail."""
+    with st.container(border=True):
+        st.subheader('Cobranza pendiente')
+        st.caption('Pedidos confirmados y no cancelados que todavía no se cobraron por completo, por fecha de '
+                   'confirmación (Bogotá). Registrá cada cobro en el detalle del pedido: «Solo con pago pendiente» '
+                   'en Pedidos o Historial los muestra.')
+        period = service.collections(start, end)
+        overall = service.collections()['due']
+        st.caption(f'Por cobrar en todas las fechas: {cop(overall)}')
+        if not period['orders']:
+            st.info('No hay cobros pendientes en el período.')
+            return
+        metric_row([('Por cobrar en el período', cop(period['due'])), ('Pedidos', period['orders']),
+                    ('Ya entregados sin cobrar', cop(period['delivered_due'])),
+                    ('Con comprobante recibido', period['with_receipt'])])
+        if period['delivered_orders']:
+            st.warning(f"{period['delivered_orders']} pedidos ya entregados todavía no tienen el pago registrado.")
+        st.table(pd.DataFrame([{'Método': COLLECTION_METHODS.get(method, method), 'Pedidos': values['orders'],
+                                'Por cobrar': cop(values['due'])} for method, values in period['by_method'].items()]))
+        with st.expander('Por día'):
+            st.table(pd.DataFrame([{'Fecha': day, 'Método': COLLECTION_METHODS.get(method, method),
+                                    'Pedidos': values['orders'], 'Por cobrar': cop(values['due'])}
+                                   for (day, method), values in period['by_day'].items()]))
+        st.download_button('Descargar CSV de cobranza sin datos personales', service.collections_csv(start, end),
+                           file_name='pollosmart-cobranza.csv', mime='text/csv', on_click='ignore')
+
+
 def reports(path, *, finance):
     st.caption('Datos reales de la base de datos SQLite · Hora de Bogotá.')
     today = datetime.now(BOGOTA).date()
@@ -375,6 +407,7 @@ def reports(path, *, finance):
         names = {r['id']: r['name'] for r in Catalog(path).list_products()}
     if finance:
         statistics(service, start, end, report, names)
+        collections_view(service, start, end)
         with st.expander('Resumen, informes y registro de gastos'):
             legacy_report(service, today, start, end, report, names, finance=finance)
     else:

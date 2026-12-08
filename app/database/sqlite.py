@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import mkstemp
 
 DEFAULT_DB = Path(__file__).resolve().parents[2] / 'data' / 'pollosmart.sqlite3'
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MENU = (
     ('whole', 'Pollo entero', 'Una pieza entera', 'Pollos', 39000, 23000, 4),
     ('half', 'Medio pollo', 'Media pieza', 'Pollos', 22000, 12000, 2),
@@ -76,29 +76,41 @@ def initialize(path):
         version = db.execute('PRAGMA user_version').fetchone()[0]
         if version == SCHEMA_VERSION:
             return
-        schema = Path(__file__).with_name('schema.sql').read_text(encoding='utf-8')
-        statements = [stmt.strip() for stmt in schema.split(';') if stmt.strip()]
-        migration = Path(__file__).with_name('migration_admin.sql').read_text(encoding='utf-8')
-        if version in (1, 2):
+        receipts = Path(__file__).with_name('migration_receipts.sql').read_text(encoding='utf-8')
+        if version == 3:  # Only the receipts table is new in v4.
             backup_before_migration(path)
-            if version == 1:
-                migrate_v1(db, statements)
-        elif version == 0 and not db.execute(
-            "SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' LIMIT 1"
-        ).fetchone():
-            for statement in statements:
-                db.execute(statement)
-            db.executemany('''INSERT INTO products
-                (sku, name, description, category, price, cost, chicken_quarters)
-                VALUES (?, ?, ?, ?, ?, ?, ?)''', MENU)
         else:
-            raise ValueError('Unsupported database schema')
-        for statement in migration.split(';'):
+            _migrate_to_v3(db, path, version)
+        for statement in receipts.split(';'):
             if statement.strip():
                 db.execute(statement)
         if db.execute('PRAGMA foreign_key_check').fetchone():
             raise ValueError('Database upgrade failed foreign key validation')
         db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
+
+
+def _migrate_to_v3(db, path, version):
+    """Empty, v1 or v2 database up to the v3 schema (unchanged logic); initialize then adds v4."""
+    schema = Path(__file__).with_name('schema.sql').read_text(encoding='utf-8')
+    statements = [stmt.strip() for stmt in schema.split(';') if stmt.strip()]
+    migration = Path(__file__).with_name('migration_admin.sql').read_text(encoding='utf-8')
+    if version in (1, 2):
+        backup_before_migration(path)
+        if version == 1:
+            migrate_v1(db, statements)
+    elif version == 0 and not db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' LIMIT 1"
+    ).fetchone():
+        for statement in statements:
+            db.execute(statement)
+        db.executemany('''INSERT INTO products
+            (sku, name, description, category, price, cost, chicken_quarters)
+            VALUES (?, ?, ?, ?, ?, ?, ?)''', MENU)
+    else:
+        raise ValueError('Unsupported database schema')
+    for statement in migration.split(';'):
+        if statement.strip():
+            db.execute(statement)
 
 
 def migrate_v1(db, statements):

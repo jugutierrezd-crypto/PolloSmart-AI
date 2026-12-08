@@ -33,7 +33,7 @@ class RestaurantTests(unittest.TestCase):
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
             self.assertEqual(tables, {'customers', 'products', 'orders', 'order_items',
                                      'order_history', 'cancellations', 'expenses', 'payments', 'cancellation_requests',
-                                     'telegram_outbox'})
+                                     'telegram_outbox', 'payment_receipts'})
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
     def test_migrate_v1_preserves_history_and_references(self):
@@ -66,7 +66,7 @@ class RestaurantTests(unittest.TestCase):
         self.assertEqual([o['id'] for o in service.current_orders()], [8, 10])
         self.assertEqual(service.available_products(), [])
         with sqlite3.connect(legacy) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (3,))
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (4,))
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
     def test_old_schema_requires_writer_then_concurrent_initializers_migrate_once(self):
@@ -108,7 +108,7 @@ class RestaurantTests(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         with closing(connect(backups[0])) as backup, closing(connect(legacy)) as db:
             self.assertEqual(backup.execute('PRAGMA user_version').fetchone(), (version,))
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (3,))
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (4,))
             self.assertEqual(db.execute('SELECT name FROM customers').fetchall(), [('Synthetic',)])
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 

@@ -87,7 +87,7 @@ def test_ready_initialize_and_lock_probe_leave_database_unchanged(database):
         assert benchmark.ready_initialize(database) is True
         assert benchmark.writer_lock_probe(database) == sqlite3.SQLITE_BUSY
         assert benchmark.ready_initialize(database) is True
-        assert db.execute('PRAGMA user_version').fetchone() == (3,)
+        assert db.execute('PRAGMA user_version').fetchone() == (4,)
         assert list(db.iterdump()) == before
         assert list(database.parent.iterdir()) == [database]
 

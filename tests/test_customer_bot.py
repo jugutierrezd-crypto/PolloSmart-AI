@@ -114,8 +114,8 @@ def test_confirmation_duplicate_and_restart(bot):
     summary = preview(chatbot, state, payment='transferencia')
     key = summary.buttons[0][1]
     expected = ('✅ ¡Listo! Recibimos tu pedido #1.\nEstado: ⏳ En espera. Te avisamos cuando cambie.\n'
-                '🏦 Total a transferir: 83.000 COP.\nEl restaurante te va a enviar los datos para transferir. '
-                'Guardá el comprobante para enviarlo.\nTu pedido queda registrado; el pago se confirma cuando '
+                '🏦 Total a transferir: 83.000 COP.\nEl restaurante te va a enviar los datos para transferir.\n'
+                'Cuando transfieras, mandá el comprobante por este chat (foto o PDF).\nTu pedido queda registrado; el pago se confirma cuando '
                 'el restaurante lo reciba.')
     assert send(chatbot, state, callback=key).text == expected
     restarted = CustomerConversation(CustomerOrders(Restaurant(service.path), 9500))

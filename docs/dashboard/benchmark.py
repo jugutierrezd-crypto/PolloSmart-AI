@@ -186,7 +186,7 @@ def migration_matches(path):
     if len(backups) != 1:
         return False
     with closing(sqlite3.connect(path)) as db, closing(sqlite3.connect(backups[0])) as backup:
-        return (db.execute('PRAGMA user_version').fetchone() == (3,)
+        return (db.execute('PRAGMA user_version').fetchone() == (4,)
                 and backup.execute('PRAGMA user_version').fetchone() == (2,)
                 and db.execute('SELECT sku, price FROM products').fetchall() == [('synthetic', 41000)]
                 and db.execute('PRAGMA foreign_key_check').fetchall() == [])

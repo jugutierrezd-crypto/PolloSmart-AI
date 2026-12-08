@@ -112,7 +112,8 @@ def test_checkbox_filters_the_listing(shop, monkeypatch, page):
 
 def test_paused_snapshot_keeps_payment_fields():
     row = {'id': 1, 'status': 'EN_ESPERA', 'created_at': '', 'confirmed_at': '', 'request_status': None,
-           'items': [], 'payment_method': 'transferencia', 'payment_status': 'PARCIAL', 'address': 'privada'}
+           'items': [], 'payment_method': 'transferencia', 'payment_status': 'PARCIAL', 'receipts': 1,
+           'address': 'privada'}
     data = _listing_card_data(row)
     assert 'address' not in data  # Still only list-safe fields.
     assert payment_line(data) == '💳 Eligió: transferencia · ◐ Pago recibido en parte'

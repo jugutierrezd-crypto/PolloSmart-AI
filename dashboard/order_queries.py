@@ -95,7 +95,8 @@ def order_page(path, start, end, *, statuses, search='', method=None, offset=0, 
                 r.reason AS request_reason,
                 x.reason AS cancellation_reason, x.actor AS cancellation_actor,
                 x.order_value AS cancelled_value, x.incurred_cost, x.refunded,
-                {CONFIRMED_AT} AS confirmed_at
+                {CONFIRMED_AT} AS confirmed_at,
+                (SELECT count(*) FROM payment_receipts pr WHERE pr.order_id = o.id) AS receipts
                 ''' + joined + ' WHERE ' + ' AND '.join(clauses) +
                 f' ORDER BY {ordering} LIMIT ? OFFSET ?', (*params, size + 1, offset))]
         if len(rows) > size:
@@ -124,3 +125,10 @@ def earliest_order_date(path, fallback):
     with transaction(path, write=False) as db:
         stamp = db.execute('SELECT min(created_at) FROM orders').fetchone()[0]
     return min(datetime.fromisoformat(stamp).replace(tzinfo=UTC).astimezone(BOGOTA).date(), fallback) if stamp else fallback
+
+
+def order_receipts(path, order_id):
+    """Transfer receipts the customer sent for one order (file references only, never images)."""
+    with transaction(path, write=False) as db:
+        return [dict(row) for row in db.execute('''SELECT kind, received_at, forwarded_at FROM payment_receipts
+                                                   WHERE order_id = ? ORDER BY id''', (order_id,))]

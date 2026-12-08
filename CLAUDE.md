@@ -15,18 +15,18 @@ python -m pytest -q                                   # full offline suite
 python -m pytest tests/test_dashboard.py -q           # one file
 python -m pytest tests/test_dashboard.py -k "name" -q # one test
 export POLLOSMART_DB="$PWD/data/pollosmart-telegram-test.sqlite3"
-python -m app.database.sqlite [--db PATH]             # create/migrate schema to v3 (backs up v1/v2 first)
+python -m app.database.sqlite [--db PATH]             # create/migrate schema to v4 (backs up v1/v2/v3 first)
 python -m dashboard.auth                              # generate POLLOSMART_ADMIN_PASSWORD_HASH
 streamlit run dashboard/main.py --server.address 127.0.0.1
 python -m app.telegram_bot.main                       # needs TELEGRAM_BOT_TOKEN
 PYTHONPATH=. python docs/dashboard/benchmark.py       # dashboard query latency on synthetic DB
 ```
 
-No linter is configured. No dotenv loading: config comes only from env vars (`POLLOSMART_DB`, default `data/pollosmart.sqlite3`; `POLLOSMART_DELIVERY_FEE`; `POLLOSMART_AI_MODE=deterministic|intelligent`, `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY`; `POLLOSMART_ADMIN_PASSWORD_HASH`; `POLLOSMART_TRANSFER_INFO` (optional bank details shown after a transfer order); `TELEGRAM_BOT_TOKEN`). Tests use temporary SQLite and mocks; they must never contact Telegram or an AI provider. Never run `prueba_telegram.py` (untracked) or use `data/pollosmart.sqlite3` for testing.
+No linter is configured. No dotenv loading: config comes only from env vars (`POLLOSMART_DB`, default `data/pollosmart.sqlite3`; `POLLOSMART_DELIVERY_FEE`; `POLLOSMART_AI_MODE=deterministic|intelligent`, `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY`; `POLLOSMART_ADMIN_PASSWORD_HASH`; `POLLOSMART_TRANSFER_INFO` (optional bank details shown after a transfer order); `POLLOSMART_RECEIPTS_CHAT_ID` (optional restaurant chat that receives copies of transfer receipts); `TELEGRAM_BOT_TOKEN`). Tests use temporary SQLite and mocks; they must never contact Telegram or an AI provider. Never run `prueba_telegram.py` (untracked) or use `data/pollosmart.sqlite3` for testing.
 
 ## Architecture
 
-Two processes, one SQLite file (`app/database/sqlite.py`: `transaction()` context manager, `initialize()`, versioned migrations; schema in `schema.sql` + `migration_admin.sql`; `tests/schema_v1.sql` is the legacy fixture).
+Two processes, one SQLite file (`app/database/sqlite.py`: `transaction()` context manager, `initialize()`, versioned migrations; schema in `schema.sql` + `migration_admin.sql` (v3) + `migration_receipts.sql` (v4, `payment_receipts`: Telegram file references only); `tests/schema_v1.sql` is the legacy fixture).
 
 - **Bot path**: `app/telegram_bot/` (polling, handlers, keyboards, conversation) → `app/tools/customer_tools.py` (validated operations bound to the Telegram user ID — the ID always comes from the Telegram update, never from text or callback data) → `app/services/customer_orders.py` / `restaurant.py` (business rules + ownership inside SQLite transactions). `Restaurant` is a trusted internal interface; never expose it to the bot.
 - **AI layer (optional)**: `app/agents/customer/provider.py` defines `IntentProvider` and intent validation; `openai_compatible.py` is the Chat Completions transport. The model may only propose show-menu/help/cart or a product+quantity button; it never confirms, cancels, changes prices, or sees history/IDs/cart. Any failure falls back to rule mode. `app/skills/customer/*.json` provide per-topic messages (deterministic mode) and instructions (intelligent mode).

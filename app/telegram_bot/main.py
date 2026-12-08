@@ -1,6 +1,7 @@
 """Run the PolloSmart Telegram bot via long polling."""
 import asyncio
 import logging
+import re
 import os
 import sqlite3
 from contextlib import suppress
@@ -17,7 +18,7 @@ from app.telegram_bot.handlers import handle, handle_attachment, handle_error
 from app.telegram_bot.outbox import deliver_pending
 
 
-def build_application(token, db_path, delivery_fee=5000, provider=None, transfer_info=None):
+def build_application(token, db_path, delivery_fee=5000, provider=None, transfer_info=None, receipts_chat=None):
     conversation = CustomerConversation(CustomerOrders(Restaurant(db_path), delivery_fee), provider, transfer_info)
     outbox_task = None
 
@@ -42,11 +43,18 @@ def build_application(token, db_path, delivery_fee=5000, provider=None, transfer
     app = (Application.builder().token(token).concurrent_updates(False)
            .post_init(start_outbox).post_stop(stop_outbox).build())
     app.bot_data['conversation'] = conversation
+    app.bot_data['receipts_chat'] = receipts_chat  # Restaurant chat that receives copies of receipts.
     app.add_handler(CallbackQueryHandler(handle))
     app.add_handler(MessageHandler(filters.TEXT, handle))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.ALL, handle_attachment))
     app.add_error_handler(handle_error)
     return app
+
+
+def receipts_chat_id(value):
+    """Telegram chat ID (negative for groups) or None when empty or invalid."""
+    value = value.strip()
+    return int(value) if re.fullmatch(r'-?[0-9]{1,19}', value) and int(value) != 0 else None
 
 
 def main():
@@ -68,7 +76,11 @@ def main():
         transfer_info = os.getenv('POLLOSMART_TRANSFER_INFO', '').strip() or None
         if transfer_info is None:
             logging.getLogger(__name__).warning('POLLOSMART_TRANSFER_INFO no está configurada; el bot usará un texto genérico para transferencias.')
-        app = build_application(token.strip(), path, fee, provider, transfer_info)
+        receipts_chat = receipts_chat_id(os.getenv('POLLOSMART_RECEIPTS_CHAT_ID', ''))
+        if receipts_chat is None:
+            logging.getLogger(__name__).warning('POLLOSMART_RECEIPTS_CHAT_ID no está configurada o no es válida; '
+                                                'los comprobantes solo se registran en el panel.')
+        app = build_application(token.strip(), path, fee, provider, transfer_info, receipts_chat)
         initialize(path)
         app.run_polling(allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY])
     except Exception:

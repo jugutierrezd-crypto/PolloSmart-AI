@@ -366,8 +366,9 @@ class CustomerConversation:
         if self.provider is not None and len(message) <= 300:
             try:
                 instructions = tuple(skill['instruction'] for skill in self.skills.values())
+                timeout = getattr(self.provider, 'timeout', 4)
                 intent = validate_intent(await asyncio.wait_for(self.provider.interpret(
-                    message=message, instructions=instructions, catalog=catalog), timeout=4), catalog)
+                    message=message, instructions=instructions, catalog=catalog), timeout=timeout), catalog)
             except Exception:
                 intent = None  # Intent provider is optional; do not log raw errors or message content.
             if intent:
@@ -377,6 +378,13 @@ class CustomerConversation:
                     return Reply(HELP)
                 if intent['action'] == 'cart':
                     return self.cart(tools)
+                if intent['action'] == 'answer':
+                    if 'product_id' in intent:
+                        product = next(p for p in catalog if p['id'] == intent['product_id'])
+                        label = f"➕ Agregar {intent['quantity']} × {product['name'][:32]}"
+                        return Reply(intent['text'],
+                                     ((label, f"add:{product['id']}:{intent['quantity']}"), MENU, CART), (1, 2))
+                    return Reply(intent['text'], (MENU, CART, HOME), (2, 1))
                 product = next(p for p in catalog if p['id'] == intent['product_id'])
                 return Reply(f"¿Querés agregar {intent['quantity']} × {product['name'][:80]}?",
                              (('Agregar al carrito', f"add:{product['id']}:{intent['quantity']}"),))

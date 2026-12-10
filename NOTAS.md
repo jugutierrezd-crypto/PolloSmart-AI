@@ -161,3 +161,16 @@ Pendiente:
   - En modo `rag` conversacional el modelo agrega y quita productos del borrador sin botón. Contradice `CLAUDE.md` («The model may only propose…») y el README («ni modifica el carrito sin botón de confirmación»).
   - En ese modo el texto libre va primero al modelo; si responde «fuera de tema», no se prueban las reglas y sale el mensaje de seguridad.
   - `KnowledgeBase.ensure_ready` borra completa la carpeta `POLLOSMART_CHROMA_DIR` al reconstruir: no apuntarla a una carpeta con otras cosas.
+
+## Rama feat/ia-guardrails (2026-12-10, modo desatendido)
+
+### Fase 0: inspección
+- Texto del cliente: `handlers` → `CustomerConversation.respond` → comandos y formulario (sin IA) → `natural()`.
+- En `natural()`: reglas de estado/cancelación → `conversational()` (RAG, `converse`) → reglas de productos → `interpret`.
+- Texto del administrador: `dashboard/views/assistant.py` → `AdminMiningAssistant.ask`.
+- Prompt del sistema: `agentic_rag.py` (dos), `openai_compatible.py` y `mining_assistant.py`.
+- Herramientas: las ejecuta `AgentExecutor` (6 del cliente, 5 del administrador, todas sin escribir en la base).
+- Los productos que el modelo «agrega» los aplica `conversational()` al borrador.
+- Respuesta: `Reply` en Telegram; en el panel, texto y «Evidencia consultada».
+- Skills: existía `app/skills/customer/*.json` (7 temas); no había carpeta del administrador.
+- Línea base: 674 pruebas y 133 subpruebas, 0 fallos, con red externa y Ollama bloqueados.

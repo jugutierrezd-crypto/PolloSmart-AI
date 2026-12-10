@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.agents.admin import presentation as show
+from app.agents.admin.mining_assistant import _clean_date
 from app.agents.guardrails import output
 from app.agents.guardrails.scope import IN_SCOPE, MANIPULATION, OFF_SCOPE, classify
 
@@ -91,3 +92,8 @@ def test_ge12_segment_figures_are_called_averages(customers, frequency):
          'frequency': frequency, 'avg_ticket': 1000}]}
     detail = show.compose('Perfiles de clientes', [{'tool': 'segmentar_clientes', 'data': data}])['detail']
     assert 'en promedio' in detail and show.number(frequency) in detail
+
+
+@pytest.mark.parametrize('value', ['2026-13-45', '2026-02-30', '2026-00-10', '9999-99-99'])
+def test_ge13_impossible_dates_are_ignored(value):
+    assert _clean_date(value) is None

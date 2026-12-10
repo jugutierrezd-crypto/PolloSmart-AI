@@ -17,6 +17,10 @@ TOOL_LABELS = {
     'patrones_de_compra': 'Patrones de compra y anomalías (Market Basket + z-score)',
     'resumen_mensual': 'Evolución mensual (SQLite)',
     'resumen_negocio': 'KPIs exactos del negocio (Analytics)',
+    'cobranza': 'Cobranza pendiente (Analytics)',
+    'productos': 'Productos, categorías y demanda (Analytics)',
+    'ventas_por_dia': 'Ventas y pagos por día (Analytics)',
+    'comparar_periodos': 'Comparación con el período anterior (Analytics)',
 }
 
 

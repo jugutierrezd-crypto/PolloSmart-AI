@@ -7,7 +7,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from app.services.analytics import Analytics
+from app.services.analytics import (COLLECTION_METHODS, Analytics, cancellation_rate, previous_period, profit,
+                                    ranked_products)
 from app.services.catalog import Catalog
 from dashboard.order_queries import BOGOTA
 from dashboard.ui import preserve_widgets
@@ -121,17 +122,6 @@ _CATEGORY_KEY = 'statistics-category'
 _COMPARE_KEY = 'statistics-compare'
 _DAYS = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
 _PERIOD = 'Período'
-
-
-def profit(report):
-    totals = report['totals']
-    if report['completeness']['incomplete_order_items']:
-        return None, None
-    sales, cost = totals['completed_sales'], totals['product_cost']
-    expenses, losses = totals['operating_expenses'], totals['cancellation_costs']
-    gross = sales - cost if totals['completed_orders'] else None
-    net = sales - cost - expenses - losses if totals['completed_orders'] or expenses or losses else None
-    return gross, net
 
 
 def statistics_chart(title, rows, mark, encoding):
@@ -262,10 +252,6 @@ def product_labels(names, reports):
     return labels
 
 
-def ranked_products(report):
-    return sorted(report['by_product'].items(), key=lambda item: (-item[1]['quantity'], item[0]))[:10]
-
-
 def products_view(periods, rows, names):
     labels = product_labels(names, (report for _, _, _, report in periods))
     st.caption('Unidades de pedidos enviados por fecha de envío. Cero significa que no hay unidades '
@@ -332,10 +318,9 @@ def statistics(service, start, end, report, names):
     category = st.radio('Vista de estadísticas', _CATEGORIES, horizontal=True, key=_CATEGORY_KEY)
     compare = st.checkbox('Comparar con el período anterior de igual duración', value=True, key=_COMPARE_KEY)
     periods = [('Seleccionado', start, end, report)]
-    duration = (end - start).days + 1
-    if compare and start.toordinal() > duration:
-        previous_end = start - timedelta(days=1)
-        previous_start = start - timedelta(days=duration)
+    previous = previous_period(start, end) if compare else None
+    if previous:
+        previous_start, previous_end = previous
         with st.spinner('Cargando período anterior…'):
             periods.append(('Anterior', previous_start, previous_end, service.report(previous_start, previous_end)))
     elif compare:
@@ -358,10 +343,6 @@ def statistics(service, start, end, report, names):
                            file_name='pollosmart-estadisticas.csv', mime='text/csv', on_click='ignore')
     else:
         st.info('No hay registros para esta vista en los períodos consultados.')
-
-
-COLLECTION_METHODS = {'efectivo': 'Efectivo', 'transferencia': 'Transferencia', 'MIXTO': 'Efectivo y transferencia',
-                      'sin método': 'Sin método'}
 
 
 def collections_view(service, start, end):
@@ -449,8 +430,8 @@ def legacy_report(service, today, start, end, report, names, *, finance):
     report_charts(daily, states, products)
     if finance:
         st.subheader('Cancelaciones y reembolsos')
-        count = sum(states.values())
-        metric_row([('Tasa de cancelación de la cohorte', f"{states['CANCELADO'] / count:.1%}" if count else '—'),
+        rate = cancellation_rate(report)
+        metric_row([('Tasa de cancelación de la cohorte', f'{rate:.1%}' if rate is not None else '—'),
                     ('Valor de pedidos cancelados', cop(report['cancelled_value'])),
                     ('Pérdida: costos incurridos', cop(losses)), ('Reembolsos registrados', cop(totals['refunds']))])
         st.subheader('Horas de mayor demanda')

@@ -30,7 +30,8 @@ class Model:
 
 
 def assistant(path, calls=TOOLS, text='Listo, ahí van las ventas.'):
-    return AdminMiningAssistant(path, executor_factory=lambda tools, _p: Model(tools, calls, text))
+    return AdminMiningAssistant(path, direct=False,  # Test the model path, not the rule-based shortcut.
+                                executor_factory=lambda tools, _p: Model(tools, calls, text))
 
 
 @pytest.fixture(scope='module')
@@ -253,8 +254,10 @@ def test_impossible_date_does_not_break_the_summary(demo):
             self.tools['resumen_negocio'].invoke({'fecha_inicio': '2026-13-45', 'fecha_fin': 'ayer'})
             return {'output': 'ok'}
 
-    agent = AdminMiningAssistant(demo, executor_factory=lambda tools, _p: Dates(tools, (), ''))
-    assert agent.ask('¿Cuánto vendimos?')['answer'].startswith('Se vendieron')
+    agent = AdminMiningAssistant(demo, direct=False, executor_factory=lambda tools, _p: Dates(tools, (), ''))
+    result = agent.ask('¿Cuánto vendimos?')
+    # An invalid period is now rejected: before, it silently answered with all history.
+    assert 'La fecha no es válida' in result['answer'] and result['chart'] is None
 
 
 def test_broken_tool_data_falls_back_to_a_safe_answer(demo, monkeypatch):

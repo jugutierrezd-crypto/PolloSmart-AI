@@ -39,7 +39,8 @@ def test_admin_assistant_all_five_tools_and_trace_exclude_pii(demo_db):
             captured['business'] = json.loads(self.by_name['resumen_negocio'].invoke({'fecha_inicio': '', 'fecha_fin': ''}))
             return {'output': f"Se esperan {captured['forecast']['predicted_orders']} pedidos el próximo mes."}
 
-    agent = AdminMiningAssistant(demo_db, executor_factory=lambda tools, _prompt: FakeExecutor(tools))
+    agent = AdminMiningAssistant(demo_db, direct=False,  # The model path, with a simulated model.
+                                 executor_factory=lambda tools, _prompt: FakeExecutor(tools))
     res = agent.ask('¿Cuántos pedidos se esperan el próximo mes?')
     assert res['in_scope'] is True
     assert str(captured['forecast']['predicted_orders']) in res['answer']
@@ -60,7 +61,7 @@ def test_admin_assistant_guardrails_out_of_scope_leaked_tool_and_input_limits(de
         def invoke(self, _payload):
             return {'output': 'OUT_OF_SCOPE'}
 
-    out_agent = AdminMiningAssistant(demo_db, executor_factory=lambda _t, _p: OutExecutor())
+    out_agent = AdminMiningAssistant(demo_db, direct=False, executor_factory=lambda _t, _p: OutExecutor())
     res = out_agent.ask('¿Cuál es la capital de Japón?')
     assert res['in_scope'] is False and res['answer'] == OUT_OF_SCOPE_REPLY and res['trace'] == []
 
@@ -68,7 +69,7 @@ def test_admin_assistant_guardrails_out_of_scope_leaked_tool_and_input_limits(de
         def invoke(self, _payload):
             return {'output': 'predecir_demanda {"dias_horizonte": 30}'}
 
-    leak_agent = AdminMiningAssistant(demo_db, executor_factory=lambda _t, _p: LeakExecutor())
+    leak_agent = AdminMiningAssistant(demo_db, direct=False, executor_factory=lambda _t, _p: LeakExecutor())
     leaked = leak_agent.ask('¿Cuántos pedidos vienen?')
     assert 'predecir_demanda' not in leaked['answer']
 

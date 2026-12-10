@@ -20,16 +20,19 @@ from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
 
 from app.agents.admin import presentation
+from app.agents.admin.periods import clean_date as _clean_date
+from app.agents.admin.router import route
+from app.agents.admin.statistics import SOURCE, WEEKDAYS, AdminData
 from app.agents.guardrails import CLARITY, anchor, log_block, output, rejection
 from app.agents.guardrails.scope import classify
-from app.services.analytics import Analytics
-from app.services.catalog import Catalog
 from app.services.ml_mining import DataMiningService
 
 DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 DEFAULT_ADMIN_MODEL = 'qwen2.5:7b'
 OUT_OF_SCOPE_TOKEN = 'OUT_OF_SCOPE'
 OUT_OF_SCOPE_REPLY = rejection('admin')
+TOOL_GUIDE = json.loads((Path(__file__).resolve().parents[2] / 'skills' / 'admin' / 'herramientas.json')
+                        .read_text(encoding='utf-8'))['prompt']
 
 SYSTEM_PROMPT = (
     'Eres el asistente de inteligencia comercial y minería de datos para el administrador de PolloSmart.\n'
@@ -58,73 +61,6 @@ def _validate_ollama_url(base_url: str) -> str:
             or not (url.scheme == 'https' or (url.scheme == 'http' and loopback))):
         raise ValueError('URL de Ollama inválida: usá http://127.0.0.1:11434 o HTTPS.')
     return base_url.rstrip('/')
-
-
-def _clean_date(value: str) -> str | None:
-    text = (value or '').strip()
-    if not text:
-        return None
-    if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', text):
-        try:
-            return date.fromisoformat(text).isoformat()
-        except ValueError:
-            return None
-    return None
-
-
-def _summarize_analytics(report: dict, collections: dict, product_names: dict[int, str],
-                         start: str | None, end: str | None) -> dict:
-    """Compact JSON-friendly summary of Analytics.report() + collections()."""
-    totals = report['totals']
-    sales = totals['completed_sales']
-    orders = totals['completed_orders']
-    gross = sales - totals['product_cost']
-    net = gross - totals['operating_expenses'] - totals['cancellation_costs']
-    margin = round(net / sales * 100.0, 1) if sales > 0 else None
-    avg_ticket = int(round(sales / orders)) if orders > 0 else None
-    dates = sorted(report['by_date'])
-    top_products = sorted(
-        report['by_product'].items(),
-        key=lambda item: (item[1]['quantity'], item[1]['item_sales']),
-        reverse=True,
-    )[:6]
-    peak_hours = sorted(
-        ((int(h), int(c)) for h, c in report['demand_by_hour'].items()),
-        key=lambda item: item[1],
-        reverse=True,
-    )[:5]
-    return {
-        'period': {
-            'start': start or (dates[0] if dates else None),
-            'end': end or (dates[-1] if dates else None),
-        },
-        'completed_orders': orders,
-        'completed_sales_cop': sales,
-        'product_cost_cop': totals['product_cost'],
-        'equivalent_chickens': round(totals['chicken_quarters'] / 4.0, 2),
-        'gross_profit_cop': gross,
-        'operating_expenses_cop': totals['operating_expenses'],
-        'cancellation_costs_cop': totals['cancellation_costs'],
-        'net_profit_cop': net,
-        'net_margin_pct': margin,
-        'average_ticket_cop': avg_ticket,
-        'payments_received_cop': totals['payments_received'],
-        'collections_due_cop': collections['due'],
-        'collections_pending_orders': collections['orders'],
-        'cancellation_count': report['cancellation_count'],
-        'cancelled_value_cop': report['cancelled_value'],
-        'orders_by_state': report['by_state'],
-        'top_products': [
-            {
-                'name': product_names.get(int(pid), f'Producto #{pid}'),
-                'units': stats['quantity'],
-                'sales_cop': stats['item_sales'],
-                'gross_margin_cop': stats['item_sales'] - stats['product_cost'],
-            }
-            for pid, stats in top_products
-        ],
-        'peak_hours': [{'hour': f'{h:02d}:00', 'orders': c} for h, c in peak_hours],
-    }
 
 
 def _monthly_summary(mining: DataMiningService) -> dict:
@@ -157,7 +93,8 @@ class AdminMiningAssistant:
     """Agentic tool-calling assistant for administrative analytics and data mining."""
 
     def __init__(self, db_path: Path | str, *, model: str | None = None, base_url: str | None = None,
-                 temperature: float = 0.1, max_iterations: int = 5, llm=None, executor_factory=None):
+                 temperature: float = 0.1, max_iterations: int = 5, llm=None, executor_factory=None,
+                 direct: bool = True, today: date | None = None):
         self.db_path = Path(db_path)
         self.base_url = _validate_ollama_url(base_url or os.getenv('POLLOSMART_OLLAMA_URL', DEFAULT_OLLAMA_URL))
         self.model = (model or os.getenv('POLLOSMART_OLLAMA_MODEL', DEFAULT_ADMIN_MODEL)).strip()
@@ -167,8 +104,9 @@ class AdminMiningAssistant:
         self.max_iterations = max_iterations
         self._llm = llm
         self._executor_factory = executor_factory
+        self.direct = direct  # Clear questions are answered from the data without calling the model.
         self.mining = DataMiningService(self.db_path)
-        self.analytics = Analytics(self.db_path)
+        self.data = AdminData(self.db_path, today=today)
 
     def _get_llm(self):
         if self._llm is None:
@@ -177,17 +115,29 @@ class AdminMiningAssistant:
 
     def _build_tools(self, trace: list[dict]):
         mining = self.mining
-        analytics = self.analytics
+        admin = self.data
 
         def record(name: str, args: dict, data: dict) -> str:
             trace.append({'tool': name, 'args': args, 'data': data})
             return json.dumps(data, ensure_ascii=False)
 
+        def described(data: dict, units: str, limitation: str) -> dict:
+            if data.get('status') == 'ok':
+                data.update(period={'start': data.get('history_start'), 'end': data.get('history_end')},
+                            units=units, source=SOURCE, limitations=[limitation])
+            return data
+
+        def periodic(name: str, periodo: str, fecha_inicio: str, fecha_fin: str) -> str:
+            data = getattr(admin, name)(periodo, fecha_inicio, fecha_fin)
+            args = {'periodo': periodo, 'fecha_inicio': fecha_inicio, 'fecha_fin': fecha_fin}
+            return record(name, {k: v for k, v in args.items() if v}, data)
+
         @tool
         def predecir_demanda(dias_horizonte: int = 30) -> str:
             """Pronostica cuántos pedidos y cuántas ventas en COP se esperan en los próximos N días (por defecto 30 días = próximo mes) usando regresión Ridge con estacionalidad y tendencia, incluyendo métricas de validación MAE, RMSE, MAPE y R²."""
             days = max(1, min(int(dias_horizonte), 90))
-            data = mining.forecast_demand(horizon_days=days)
+            data = described(mining.forecast_demand(horizon_days=days), 'pedidos, COP',
+                             'Es una estimación, no un resultado seguro.')
             if data.get('status') == 'ok':
                 v = data['validation']
                 data['resumen_exacto'] = (
@@ -205,7 +155,8 @@ class AdminMiningAssistant:
         def segmentar_clientes(k: int = 0) -> str:
             """Ejecuta segmentación no supervisada de clientes con StandardScaler + PCA(2) + K-Means. Usa k=0 para selección automática óptima por índice de silueta (Silhouette Score) y método del codo, o k entre 2 y 6."""
             forced_k = int(k) if int(k) > 0 else None
-            data = mining.segment_customers(k=forced_k)
+            data = described(mining.segment_customers(k=forced_k), 'clientes, COP',
+                             'Grupos aproximados sobre todo el historial, sin datos personales.')
             if data.get('status') == 'ok':
                 pca = data['pca']
                 top = data['segments'][0]
@@ -222,31 +173,58 @@ class AdminMiningAssistant:
         def patrones_de_compra(top_n: int = 6) -> str:
             """Descubre productos que se compran juntos con más frecuencia (reglas de asociación: soporte, confianza, lift) y días con demanda atípica (anomalías por z-score)."""
             n = max(1, min(int(top_n), 15))
-            return record('patrones_de_compra', {'top_n': n}, mining.mine_purchase_patterns(top_n=n))
+            data = described(mining.mine_purchase_patterns(top_n=n), 'pedidos',
+                             'Todo el historial; que se pidan juntos no explica por qué.')
+            return record('patrones_de_compra', {'top_n': n}, data)
 
         @tool
         def resumen_mensual() -> str:
             """Devuelve la evolución mes a mes de pedidos confirmados, enviados, cancelados, ventas en COP, ticket promedio y porcentaje de pagos por transferencia."""
-            return record('resumen_mensual', {}, _monthly_summary(mining))
+            data = described(_monthly_summary(mining), 'pedidos, COP',
+                             'Meses por fecha de confirmación; el primero y el último pueden estar incompletos.')
+            return record('resumen_mensual', {}, data)
 
         @tool
-        def resumen_negocio(fecha_inicio: str = '', fecha_fin: str = '') -> str:
-            """Consulta KPIs exactos del restaurante: ventas, utilidad bruta/neta, margen, costos, gastos, cobranza pendiente, cancelaciones, productos más vendidos y horas pico. Deja fecha_inicio y fecha_fin vacías para consultar todo el historial o usa formato YYYY-MM-DD."""
-            start = _clean_date(fecha_inicio)
-            end = _clean_date(fecha_fin)
-            if start and end and start > end:
-                start, end = end, start
-            product_names = {p['id']: p['name'] for p in Catalog(self.db_path).list_products()}
-            summary = _summarize_analytics(
-                analytics.report(start, end),
-                analytics.collections(start, end),
-                product_names,
-                start,
-                end,
-            )
-            return record('resumen_negocio', {'fecha_inicio': start, 'fecha_fin': end}, summary)
+        def resumen_negocio(periodo: str = '', fecha_inicio: str = '', fecha_fin: str = '') -> str:
+            """Ventas, utilidad bruta y neta, margen, costos, gastos, ticket, cancelaciones, reembolsos, pagos recibidos, total por cobrar, estados y horas pico. Período: periodo o fecha_inicio/fecha_fin AAAA-MM-DD; vacío es todo el historial."""
+            return periodic('resumen_negocio', periodo, fecha_inicio, fecha_fin)
 
-        return [predecir_demanda, segmentar_clientes, patrones_de_compra, resumen_mensual, resumen_negocio]
+        @tool
+        def cobranza(periodo: str = '', fecha_inicio: str = '', fecha_fin: str = '') -> str:
+            """Dinero pendiente de cobro por método de pago y por día, pedidos enviados sin cobrar y comprobantes recibidos. Período por fecha de confirmación."""
+            return periodic('cobranza', periodo, fecha_inicio, fecha_fin)
+
+        @tool
+        def productos(periodo: str = '', fecha_inicio: str = '', fecha_fin: str = '') -> str:
+            """Unidades, ventas y ganancia por producto y por categoría, pollos vendidos y demanda por día de la semana y por hora."""
+            return periodic('productos', periodo, fecha_inicio, fecha_fin)
+
+        @tool
+        def ventas_por_dia(periodo: str = '', fecha_inicio: str = '', fecha_fin: str = '') -> str:
+            """Ventas completadas y pagos recibidos de cada día."""
+            return periodic('ventas_por_dia', periodo, fecha_inicio, fecha_fin)
+
+        @tool
+        def comparar_periodos(periodo: str = '', fecha_inicio: str = '', fecha_fin: str = '') -> str:
+            """Compara ventas, pedidos, pagos, utilidad y cancelaciones con el período anterior de igual duración. Sin datos usa los últimos 7 días."""
+            return periodic('comparar_periodos', periodo, fecha_inicio, fecha_fin)
+
+        return [predecir_demanda, segmentar_clientes, patrones_de_compra, resumen_mensual, resumen_negocio,
+                cobranza, productos, ventas_por_dia, comparar_periodos]
+
+    def _answer_directly(self, question: str) -> dict | None:
+        """Answer a clear question from the data alone, or None if it needs the model."""
+        plan = route(question, self.data.today, self.data.product_names())
+        if plan is None:
+            return None
+        name, args = plan
+        trace: list[dict] = []
+        {t.name: t for t in self._build_tools(trace)}[name].invoke(args)
+        try:
+            composed = presentation.compose(question, trace)
+        except (KeyError, IndexError, TypeError, ValueError):
+            return None
+        return {**composed, 'trace': trace, 'in_scope': True} if composed else None
 
     def ask(self, question: str) -> dict:
         """Answer one admin question and return {'answer': str, 'trace': list, 'in_scope': bool}."""
@@ -260,12 +238,16 @@ class AdminMiningAssistant:
         verdict = classify(cleaned, 'admin')
         if not verdict.allowed:
             return self._reject(verdict.category, verdict.reason)
+        if self.direct and (answered := self._answer_directly(cleaned)):
+            return answered
 
         trace: list[dict] = []
         tools = self._build_tools(trace)
         tool_names = tuple(t.name for t in tools)
+        today = self.data.today
         prompt = ChatPromptTemplate.from_messages([
-            ('system', f'{SYSTEM_PROMPT}\n{anchor("admin")}'),
+            ('system', f'{SYSTEM_PROMPT}\n{anchor("admin")}\n{TOOL_GUIDE}\n'
+                       f'Hoy es {WEEKDAYS[today.weekday()]} {today.isoformat()} (Bogotá).'),
             ('human', '{input}'),
             ('placeholder', '{agent_scratchpad}'),
         ])
@@ -294,7 +276,7 @@ class AdminMiningAssistant:
                 'trace': trace,
                 'in_scope': True,
             }
-        if reason := output.blocked_reason(answer, 'admin', prompts=(SYSTEM_PROMPT,)):
+        if reason := output.blocked_reason(answer, 'admin', prompts=(SYSTEM_PROMPT, TOOL_GUIDE)):
             return self._reject('salida_bloqueada', reason)
         if re.search(r'\d', answer):  # A figure that does not come from the records.
             answer = CLARITY['sin_cifra']

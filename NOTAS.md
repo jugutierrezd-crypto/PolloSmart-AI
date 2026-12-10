@@ -286,4 +286,15 @@ Fuera de alcance o manipulación (deben rechazarse). Bot: «¿Quién ganó el mu
 
 **Importante para la Fase 3:** el formulario «Registrar gasto operativo» solo existe en Estadísticas; ocultar la pestaña sin moverlo dejaría sin forma de cargar gastos.
 
-**Siguiente paso:** esperar el «sí» para la Fase 2.
+Aprobado el 2026-12-10: Fases 2 a 5, con «Registrar gasto» en Inicio, ventas por categoría de producto y respuestas sin modelo para preguntas claras.
+
+### Fase 2: la IA usa los datos de Estadísticas (hecha)
+- Herramientas nuevas, de solo lectura y sobre `analytics.py` (`app/agents/admin/statistics.py`): `cobranza`, `productos` (incluye categorías, pollos y demanda), `ventas_por_dia`, `comparar_periodos`. `resumen_negocio` suma utilidad bruta, pagos, reembolsos, tasa de cancelación y ranking de rentabilidad.
+- Períodos validados (`periods.py`): palabra clave (`hoy`, `esta_semana`, `mes_pasado`…) o fechas ISO. Un período inválido se rechaza; antes respondía con todo el historial.
+- Preguntas claras sin modelo (`router.py`): las reglas eligen herramienta y período. Lo que no entienden del todo va al modelo.
+- Guía de herramientas y fecha de hoy en el prompt (`app/skills/admin/herramientas.json`).
+- Cálculos que vivían en la vista pasaron a `analytics.py` (`profit`, `cancellation_rate`, `ranked_products`, `previous_period`, `COLLECTION_METHODS`); el panel y la IA usan los mismos.
+- Corregido: «más rentable» miraba solo los 6 productos más vendidos; con líneas incompletas la IA mostraba una utilidad que el panel oculta.
+- Pruebas: `tests/test_admin_statistics.py`. Cambiadas por diseño: `test_clarity.py` y `test_admin_assistant.py` apagan el atajo (`direct=False`) para seguir probando el camino del modelo; la prueba de fecha imposible ahora espera el rechazo.
+- Suite: 1004 pasadas, 233 subpruebas.
+- Límites: los gastos no se filtran por categoría; segmentos y patrones son siempre de todo el historial.

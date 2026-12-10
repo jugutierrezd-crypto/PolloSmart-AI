@@ -1,6 +1,6 @@
 """Deterministic reporting from the restaurant's existing SQLite records."""
 import csv
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -9,6 +9,8 @@ from app.database.sqlite import transaction
 from app.services.restaurant import Restaurant
 
 _BOGOTA = ZoneInfo('America/Bogota')
+COLLECTION_METHODS = {'efectivo': 'Efectivo', 'transferencia': 'Transferencia', 'MIXTO': 'Efectivo y transferencia',
+                      'sin método': 'Sin método'}
 _METRICS = ('completed_orders', 'completed_sales', 'product_cost', 'chicken_quarters',
             'payments_received', 'cancellation_costs', 'refunds', 'operating_expenses')
 _ORDER_HEADER = ('created_date', 'status', 'subtotal', 'delivery_fee', 'discount', 'total')
@@ -61,6 +63,51 @@ def _csv(header, rows):
     writer.writerow(header)
     writer.writerows(rows)
     return stream.getvalue()
+
+
+def profit(report):
+    """(gross, estimated net) of a report; None where the records are not enough to say."""
+    totals = report['totals']
+    if report['completeness']['incomplete_order_items']:
+        return None, None
+    sales, cost = totals['completed_sales'], totals['product_cost']
+    expenses, losses = totals['operating_expenses'], totals['cancellation_costs']
+    gross = sales - cost if totals['completed_orders'] else None
+    net = sales - cost - expenses - losses if totals['completed_orders'] or expenses or losses else None
+    return gross, net
+
+
+def cancellation_rate(report):
+    """Cancelled orders over the non-draft orders created in the period, or None without orders."""
+    count = sum(value for status, value in report['by_state'].items() if status != 'BORRADOR')
+    return report['by_state'].get('CANCELADO', 0) / count if count else None
+
+
+def ranked_products(report, limit=10, *, margin=False):
+    """(product_id, figures) pairs, best first: by units sold or by gross margin."""
+    def value(item):
+        return item['item_sales'] - item['product_cost'] if margin else item['quantity']
+
+    return sorted(report['by_product'].items(), key=lambda item: (-value(item[1]), item[0]))[:limit]
+
+
+def sales_by_category(report, categories):
+    """Units, item sales and gross margin per product category (the catalog's current one)."""
+    result, names = {}, {}
+    for product_id, item in report['by_product'].items():
+        category = str(categories.get(product_id) or 'Sin categoría').strip()
+        name = names.setdefault(category.casefold(), category)
+        _increment(result.setdefault(name, {}), quantity=item['quantity'], item_sales=item['item_sales'],
+                   gross_margin=item['item_sales'] - item['product_cost'])
+    return dict(sorted(result.items(), key=lambda pair: (-pair[1]['item_sales'], pair[0])))
+
+
+def previous_period(start, end):
+    """The period of equal length right before [start, end], or None if it leaves the calendar."""
+    duration = (end - start).days + 1
+    if start.toordinal() <= duration:
+        return None
+    return start - timedelta(days=duration), start - timedelta(days=1)
 
 
 class Analytics:

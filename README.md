@@ -55,7 +55,7 @@ No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pon
 | `POLLOSMART_OLLAMA_URL`, `POLLOSMART_OLLAMA_MODEL`, `POLLOSMART_EMBED_MODEL` | Servidor y modelos locales de Ollama para el bot en modo `rag` y el Asistente IA del panel. | `http://127.0.0.1:11434`, `qwen2.5:7b`, `nomic-embed-text` |
 | `POLLOSMART_RAG_PDF`, `POLLOSMART_CHROMA_DIR` | PDF de políticas/catálogo y directorio persistente de ChromaDB (modo `rag`). | `docs/knowledge/catalogo_y_politicas.pdf`, `data/chroma_catalogo` |
 | `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY` | Solo en modo `intelligent`. | sin definir |
-| `POLLOSMART_AI_MAX_STEPS`, `POLLOSMART_AI_MAX_TOKENS`, `POLLOSMART_AI_CONTEXT`, `POLLOSMART_AI_TIMEOUT`, `POLLOSMART_AI_MIN_FREE_MB` | Límites del modelo local: pasos, largo de respuesta, contexto, plazo en segundos y memoria libre mínima. Ver [rendimiento](docs/rendimiento.md). | `3`, `384`, `4096`, `60` panel y `35` bot, según el modelo |
+| `POLLOSMART_AI_MAX_STEPS`, `POLLOSMART_AI_MAX_TOKENS`, `POLLOSMART_AI_CONTEXT`, `POLLOSMART_AI_TIMEOUT`, `POLLOSMART_AI_MIN_FREE_MB`, `POLLOSMART_AI_THREADS` | Límites del modelo local: pasos, largo de respuesta, contexto, plazo en segundos, memoria libre mínima y CPUs. Ver [rendimiento](docs/rendimiento.md). | `3`, `384`, `4096`, `60` panel y `35` bot, según el modelo, CPUs menos 2 |
 
 ## Cómo correr
 

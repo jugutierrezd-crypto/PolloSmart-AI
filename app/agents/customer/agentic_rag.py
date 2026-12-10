@@ -126,7 +126,8 @@ class KnowledgeBase:
     def __init__(self, pdf_path: Path | str = DEFAULT_PDF, persist_dir: Path | str = DEFAULT_CHROMA_DIR, *,
                  embeddings=None, embed_model: str = DEFAULT_EMBED_MODEL, base_url: str = DEFAULT_OLLAMA_URL,
                  collection_name: str = 'pollosmart_catalogo_politicas',
-                 chunk_size: int = 600, chunk_overlap: int = 100, timeout: float = BOT_TIMEOUT):
+                 chunk_size: int = 600, chunk_overlap: int = 100, timeout: float = BOT_TIMEOUT,
+                 threads: int | None = None):
         self.pdf_path = Path(pdf_path)
         self.persist_dir = Path(persist_dir)
         self.collection_name = collection_name
@@ -135,6 +136,7 @@ class KnowledgeBase:
         self.base_url = _validate_ollama_url(base_url)
         self.embed_model = embed_model
         self.timeout = timeout
+        self.threads = Limits.from_env().threads if threads is None else threads
         self._embeddings = embeddings
         self._store = None
         self._pages = None
@@ -143,6 +145,7 @@ class KnowledgeBase:
     def _get_embeddings(self):
         if self._embeddings is None:
             self._embeddings = OllamaEmbeddings(model=self.embed_model, base_url=self.base_url,
+                                                num_thread=self.threads or None,
                                                 client_kwargs={'timeout': max(self.timeout, INDEX_TIMEOUT)})
         return self._embeddings
 
@@ -247,7 +250,8 @@ class OllamaAgenticRAG:
         self.clock = clock
         # A simulated model needs no free memory.
         self.memory = memory or (available_mb if llm is None and executor_factory is None else None)
-        self.kb = knowledge_base or KnowledgeBase(base_url=self.base_url, timeout=self.timeout)
+        self.kb = knowledge_base or KnowledgeBase(base_url=self.base_url, timeout=self.timeout,
+                                                  threads=self.limits.threads)
         self._llm = llm
         self._executor_factory = executor_factory
 
@@ -255,6 +259,7 @@ class OllamaAgenticRAG:
         if self._llm is None:
             self._llm = ChatOllama(model=self.model, temperature=self.temperature, base_url=self.base_url,
                                    num_ctx=self.limits.context, num_predict=self.limits.max_tokens,
+                                   num_thread=self.limits.threads or None,
                                    client_kwargs={'timeout': self.timeout})
         return self._llm
 

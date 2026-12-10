@@ -340,3 +340,8 @@ Aprobado el 2026-12-10: Fases 2 a 5, con «Registrar gasto» en Inicio, ventas p
 - La VM se congeló tres veces ese día (una sin Ollama). No es solo memoria: ver `docs/rendimiento.md`.
 - Pendiente: repetir la prueba con el modelo real (puede congelar la VM); el bot abierto superó los 35 s; las reglas no toman dos productos en un mismo mensaje (comportamiento anterior).
 - Suite completa tras las correcciones (el equipo se apagó durante la primera corrida y se repitió): 1077 pasadas, 233 subpruebas; `pip check` sin problemas. Las correcciones no se volvieron a probar con Ollama real.
+
+### Fase 4: límite de CPU del modelo
+- La repetición con el modelo real (aprobada) no terminó: la primera pregunta abierta quedó sin respuesta, las 4 CPU se trabaron hasta 184 s y hubo que apagar la VM.
+- `POLLOSMART_AI_THREADS` (por defecto CPUs menos 2) limita los hilos del modelo y de los embeddings.
+- Pendiente: comprobar con Ollama real que ya no congela y que responde dentro del plazo. Hacerlo con el trabajo guardado; no está confirmado que el límite alcance.

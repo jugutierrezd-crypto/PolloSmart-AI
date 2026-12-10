@@ -73,21 +73,40 @@ def executor(invoke):
 # --- Limits, memory, slot and deadline ------------------------------------------------------------------------
 
 def test_default_limits_are_conservative(monkeypatch):
-    for name in ('MAX_STEPS', 'MAX_TOKENS', 'CONTEXT', 'TIMEOUT', 'MIN_FREE_MB'):
+    monkeypatch.setattr(runtime.os, 'cpu_count', lambda: 4)
+    for name in ('MAX_STEPS', 'MAX_TOKENS', 'CONTEXT', 'TIMEOUT', 'MIN_FREE_MB', 'THREADS'):
         monkeypatch.delenv(f'POLLOSMART_AI_{name}', raising=False)
     limits = Limits.from_env()
     assert (limits.max_steps, limits.max_tokens, limits.context, limits.timeout) == (3, 384, 4096, 60)
     assert Limits.from_env(timeout=35).timeout == 35
+    assert limits.threads == 2 and Limits().threads == 2  # Two of the four CPUs stay free.
 
 
 @pytest.mark.parametrize('name, value, field, expected', [
     ('MAX_STEPS', '2', 'max_steps', 2), ('MAX_STEPS', '50', 'max_steps', 3), ('MAX_STEPS', 'x', 'max_steps', 3),
     ('MAX_TOKENS', '128', 'max_tokens', 128), ('MAX_TOKENS', '999999', 'max_tokens', 1024),
     ('CONTEXT', '2048', 'context', 2048), ('CONTEXT', '1', 'context', 1024), ('TIMEOUT', '90', 'timeout', 90),
-    ('TIMEOUT', '0', 'timeout', 5), ('MIN_FREE_MB', '700', 'min_free_mb', 700), ('MIN_FREE_MB', '', 'min_free_mb', None)])
+    ('TIMEOUT', '0', 'timeout', 5), ('THREADS', '3', 'threads', 3), ('THREADS', '0', 'threads', 0),
+    ('MIN_FREE_MB', '700', 'min_free_mb', 700), ('MIN_FREE_MB', '', 'min_free_mb', None)])
 def test_limits_come_from_the_environment_within_bounds(monkeypatch, name, value, field, expected):
     monkeypatch.setenv(f'POLLOSMART_AI_{name}', value)
     assert getattr(Limits.from_env(), field) == expected
+
+
+@pytest.mark.parametrize('cpus, expected', [(1, 1), (2, 1), (4, 2), (8, 6), (None, 2)])
+def test_the_model_never_takes_every_cpu_by_default(monkeypatch, cpus, expected):
+    monkeypatch.setattr(runtime.os, 'cpu_count', lambda: cpus)
+    assert runtime.default_threads() == expected
+
+
+@pytest.mark.parametrize('threads, sent', [(2, 2), (0, None)])
+def test_the_thread_limit_reaches_every_ollama_client(db, threads, sent):
+    mining_assistant._chat_model.cache_clear()
+    limits = Limits(threads=threads)
+    provider = OllamaAgenticRAG(limits=limits)
+    assert agent(db, limits=limits)._get_llm().num_thread == sent
+    assert provider._get_llm().num_thread == sent
+    assert provider.kb._get_embeddings().num_thread == sent
 
 
 def test_required_memory_follows_the_model_size_unless_configured():

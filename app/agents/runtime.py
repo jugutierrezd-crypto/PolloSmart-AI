@@ -8,7 +8,7 @@ import re
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 SLOW = 'Estoy tardando más de lo normal, probá de nuevo o con una pregunta más corta.'
 BUSY = 'Todavía estoy procesando otra consulta. Esperá un momento y volvé a preguntar.'
@@ -33,6 +33,11 @@ def _number(name, default, low, high):
         return default
 
 
+def default_threads() -> int:
+    """CPUs for the model, leaving two to the system so the machine does not stall."""
+    return max(1, (os.cpu_count() or 4) - 2)
+
+
 def estimated_mb(model: str) -> int:
     """Free memory a local model needs to load: about 0.7 GB per billion parameters plus 0.8 GB."""
     match = re.search(r'(?<![\d.])(\d+(?:\.\d+)?)b(?![a-z])', (model or '').casefold())
@@ -46,6 +51,7 @@ class Limits:
     context: int = 4096
     timeout: float = 60.0
     min_free_mb: int | None = None  # None: estimated from the model name.
+    threads: int = field(default_factory=default_threads)  # 0: Ollama decides (it uses every CPU).
 
     @classmethod
     def from_env(cls, *, timeout: int = 60) -> 'Limits':
@@ -54,7 +60,8 @@ class Limits:
                    max_tokens=_number('POLLOSMART_AI_MAX_TOKENS', 384, 64, 1024),
                    context=_number('POLLOSMART_AI_CONTEXT', 4096, 1024, 8192),
                    timeout=float(_number('POLLOSMART_AI_TIMEOUT', timeout, 5, 600)),
-                   min_free_mb=None if minimum < 0 else minimum)
+                   min_free_mb=None if minimum < 0 else minimum,
+                   threads=_number('POLLOSMART_AI_THREADS', default_threads(), 0, 64))
 
     def required_mb(self, model: str) -> int:
         return estimated_mb(model) if self.min_free_mb is None else self.min_free_mb

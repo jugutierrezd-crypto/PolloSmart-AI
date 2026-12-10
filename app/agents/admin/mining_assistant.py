@@ -97,7 +97,8 @@ def _chat_model(model: str, base_url: str, temperature: float, limits: Limits):
     from langchain_ollama import ChatOllama
 
     return ChatOllama(model=model, temperature=temperature, base_url=base_url, num_ctx=limits.context,
-                      num_predict=limits.max_tokens, client_kwargs={'timeout': limits.timeout})
+                      num_predict=limits.max_tokens, num_thread=limits.threads or None,
+                      client_kwargs={'timeout': limits.timeout})
 
 
 class AdminMiningAssistant:

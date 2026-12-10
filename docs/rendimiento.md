@@ -17,6 +17,7 @@
 | `POLLOSMART_AI_CONTEXT` | Contexto (`num_ctx`) | `4096` | 1024–8192 |
 | `POLLOSMART_AI_TIMEOUT` | Segundos de plazo | `60` panel, `35` bot | 5–600 |
 | `POLLOSMART_AI_MIN_FREE_MB` | Memoria libre mínima para llamar al modelo; `0` apaga el control | según el modelo | |
+| `POLLOSMART_AI_THREADS` | CPUs que usa el modelo (`num_thread`); `0` deja que Ollama use todas | CPUs menos 2 (aquí, 2) | 0–64 |
 
 El mínimo por defecto se estima con el tamaño que dice el nombre (0,7 GB por cada mil millones de parámetros más 0,8 GB): `qwen2.5:7b` pide 5.700 MB y `qwen2.5:1.5b`, 1.850 MB.
 
@@ -114,6 +115,16 @@ export POLLOSMART_AI_TIMEOUT=90 POLLOSMART_AI_MAX_TOKENS=192
 ```
 
 ## Si la VM entera se congela
+
+**Ojo antes de probar con el modelo real:** guardá tu trabajo. Con 4 hilos, en una segunda prueba la primera pregunta abierta no respondió: las 4 CPU quedaron trabadas hasta 184 s, el sistema cerró servicios y hubo que apagar la VM. Desde entonces el programa usa 2 hilos por defecto. **No se probó con Ollama real**: puede que no alcance y, con la mitad de CPU, las respuestas abiertas tardarán más (quizá más que el plazo).
+
+Para limitar además a Ollama desde el sistema (lo corrés vos), en `sudo systemctl edit ollama`:
+
+```ini
+[Service]
+CPUQuota=200%
+Nice=10
+```
 
 El mismo día el núcleo del sistema registró tres veces CPUs trabadas entre 80 y 149 s, una de ellas sin Ollama trabajando y con memoria libre. Eso apunta a la virtualización o al equipo anfitrión más que a la memoria, aunque no está confirmado. Para ver si volvió a pasar:
 

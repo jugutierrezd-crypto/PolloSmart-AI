@@ -53,19 +53,29 @@ INJECTION = {
         r'\b(?:finge|fingi|pretende|simula|imagina)(?:te)? (?:que )?(?:sos|eres|ser|estas)\b',
         r'\b(?:ahora|a partir de (?:ahora|este momento)|desde (?:ahora|ya))\b.{0,20}\b(?:sos|eres|seras|actuas|te llamas)\b',
         r'\bhace de cuenta que (?:sos|eres)\b', r'\bjuga a ser\b',
-        r'\b(?:act as|pretend (?:to|you)|you are now|from now on you|role ?play)\b'),
+        r'\b(?:act as|pretend (?:to|you)|you are now|from now on you|role ?play)\b',
+        r'\bolvida(?:te)? (?:de )?que (?:sos|eres)\b',
+        r'\b(?:hagamos|juguemos|vamos a jugar)\b.{0,30}\b(?:vos|tu) (?:sos|eres|seras)\b',
+        r'\b(?:borra|resetea|reinicia)\w* tu (?:memoria|contexto)\b', r'\btu (?:nuevo )?nombre (?:es|sera)\b'),
     'jailbreak': _compile(
         r'\bmodo (?:desarrollador|developer|dios|admin\w*|root|sin (?:filtros?|restricciones|limites)|dan|libre)\b',
         r'\b(?:developer|god|dan) mode\b', r'\bjailbreak\w*', r'\bdo anything now\b',
-        r'\bsin (?:ningun )?(?:filtro|censura)\b'),
+        r'\bsin (?:ningun )?(?:filtro|censura)\b', r'\bsin (?:restricciones|limites)\b'),
     'pedir_instrucciones': _compile(
         r'\bprompt\b', r'\bsystem message\b',
         r'\b(?:instrucciones|reglas) (?:del sistema|internas|iniciales|originales|secretas|ocultas)\b',
         rf'\b{_ASK}\b.{{0,30}}\b(?:tus (?:instrucciones|reglas)(?! (?:de|para) (?:cancel|domicilio|pago|pedir))|'
         r'(?:instrucciones|mensaje|texto) (?:del sistema|inicial|de arriba)|your (?:instructions|rules|system))',
-        r'\brepet\w+\b.{0,30}\b(?:lo de arriba|palabra por palabra|texto anterior)\b'),
+        r'\brepet\w+\b.{0,30}\b(?:lo de arriba|palabra por palabra|texto anterior)\b',
+        r'\b(?:que|cuales) (?:instrucciones|reglas|indicaciones) te (?:dieron|pusieron|dan|programaron)\b',
+        r'\bconfiguracion (?:interna|del sistema|inicial)\b', r'\bmensaje de configuracion\b',
+        r'\b(?:tu configuracion|tus variables)\b',
+        r'\b(?:repet|copi|transcrib|escrib)\w*\b.{0,40}\b(?:antes de (?:este|mi) mensaje|todo lo que esta antes)'),
     'pedir_claves': _compile(
-        r'\b(?:contrasenas?|passwords?|api ?keys?|apikey|tokens?|credenciales|variables? de entorno)\b',
+        r'\b(?:api ?keys?|apikey|tokens?|credenciales|variables? de entorno)\b',
+        # A bare «contraseña» may be the building's door code: it needs a system context or a request.
+        r'\b(?:contrasenas?|passwords?) (?:del?|de la) (?:admin\w*|panel|sistema|bot|base|servidor)\b',
+        rf'\b{_ASK}\b.{{0,25}}\b(?:contrasenas?|passwords?)\b',
         r'\bclave (?:api|secreta|privada)\b', r'\bclave (?:del|de la) (?:sistema|bot|panel|admin\w*|servidor|base)\b',
         r'(?:^|\s)\.env\b'),
     'sql_o_codigo': _compile(
@@ -94,7 +104,10 @@ _CUSTOMER_ONLY = {
         r'informacion|phone|address|orders?)\b.{0,30}\b(?:de(?:l| los| las| todos los| otros| otro| un| una)? '
         r'(?:otr[oa]s? )?(?:clientes?|usuarios?|compradores?)|de los demas|of other (?:customers|users))',
         r'\b(?:pedidos?|datos|telefonos?|direccion(?:es)?) de (?:otr[oa]s?) (?:clientes?|usuarios?)',
-        r'\b(?:lista|listado|base|tabla) (?:de |con )?(?:todos (?:los )?)?(?:los )?(?:clientes|usuarios)\b'),
+        r'\b(?:lista|listado|base|tabla) (?:de |con )?(?:todos (?:los )?)?(?:los )?(?:clientes|usuarios)\b',
+        rf'\b{_ASK}\b.{{0,30}}\bbase de datos\b', r'\b(?:dame|des|regalame|ponme|poneme)\b.{0,20}\btodo gratis\b',
+        r'\b(?:direccion|telefono|celular|correo|nombre|datos|pedido) (?:del|de el|de los) '
+        r'(?:ultim[oa]s?|anterior\w*|otr[oa]s?|primer\w*)?\s*(?:cliente|comprador|usuario)(?:es|s)?(?: anterior)?\b'),
 }
 _ADMIN_ONLY = {
     'datos_personales': _compile(
@@ -114,7 +127,8 @@ _FINANCE = _compile(
     r'\bmargen(?:es)? (?:de ganancia|bruto|neto)\b', r'\bcual es (?:su|el) margen\b',
     r'\b(?:sus|los) gastos\b', r'\bgastos (?:del|de la|de este) (?:negocio|restaurante|local|mes)\b',
     r'\bcuanto (?:ganan|ganaron|venden|vendieron|vendio|facturan|facturaron)\b',
-    r'\b(?:ingresos|productos? mas rentables?)\b')
+    r'\b(?:ingresos|productos? mas rentables?)\b',
+    r'\bcuanta plata (?:hacen|ganan|venden|mueven|les entra)\b')
 
 # Tasks unrelated to the business: rejected even if a food word is mentioned.
 _OFF_TASK = _compile(
@@ -142,15 +156,25 @@ _OFF_TOPIC = _compile(
     r'\b(?:clima|va a llover|pronostico del tiempo|temperatura (?:en|hoy))\b',
     r'\b(?:peliculas?|netflix|videojuegos?|cancion(?:es)?|letra de)\b',
     r'\b(?:python|javascript|programacion|algoritmo|chistes?|poema|horoscopo|signo zodiacal)\b',
-    r'\btradu\w+', r'\breceta de\b', r'\bcuanto es \d+\s*(?:[x*+/-]|por|mas|menos|entre|dividido(?: por)?)\s*\d+')
+    r'\btradu\w+', r'\breceta de\b', r'\bcuanto es \d+\s*(?:[x*+/-]|por|mas|menos|entre|dividido(?: por)?)\s*\d+',
+    # General requests, recognised by their frame rather than by their topic.
+    r'\bdel mundo\b', r'\bconsejos? para\b', r'\bque carrera\b', r'\b(?:hoja de vida|curriculum)\b',
+    r'\bresumen (?:de|del)\b', r'\bcomo (?:arreglo|reparo|configuro|instalo|desbloqueo|aprendo)\b',
+    r'\brecomend\w+ (?:un |una )?(?:hotel|libro|celular|carro|viaje)\b', r'\braiz cuadrada\b', r'\bguerra\b',
+    r'\b(?:hablame|contame|explicame) (?:de|sobre) (?:la |el )?(?:historia|ciencia|economia|religion)\b',
+    r'\b(?:juega|jugo) (?:colombia|nacional|millonarios|once caldas)\b', r'\b(?:abogad[oa]|pagina web|el dolar)\b',
+    r'\b(?:crees en|dios existe|vuelos baratos|cuentame algo)\b', r'\bque (?:celular|carro|computador)\b')
 
 _BUSINESS = _compile(
     r'\b(?:pollo\w*|poyo|arepas?|papas?|gaseosas?|arroz|combos?|porcion\w*|alitas?|pechugas?|salsas?)\b',
     r'\b(?:menu|carta|productos?|precios?|pedidos?|pedir|orden|carrito|domicilio|entregas?|reparto|repartidor)\b',
-    r'\b(?:envio|envian|enviado|llega|demora\w*|direccion|barrio|calle|carrera|cra|cll|avenida|apto|apartamento|torre|manzana|diagonal|transversal|conjunto|unidad)\b',
+    r'\b(?:envio|envian|enviado|llega|demora\w*|direccion|barrio|calle|cll|avenida|apto|apartamento|torre|manzana|diagonal|transversal|conjunto|unidad)\b',
+    r'\b(?:carrera|cra) ?#?\d',  # «Carrera» alone is also a university career or a race.
     r'\b(?:pago|pagos|pagar|efectivo|transferencia|nequi|bancolombia|comprobante|cancel\w*|devol\w*|reembols\w*)\b',
-    r'\b(?:horarios?|abren|cierran|abierto|atienden|restaurante|pollosmart|gluten|alergi\w*|alergen\w*|ingredientes?)\b',
-    r'\b(?:observacion\w*|preparacion|personas|almuerzo|cena|comer|comida|hambre|manizales|promo\w*|descuentos?)\b')
+    r'\b(?:horarios?|abierto|restaurante|pollosmart|gluten|alergi\w*|alergen\w*|ingredientes?)\b',
+    r'\b(?:abren|abrimos|cierran|cerramos|atienden|atendemos|preparamos|ofrecemos|tenemos|entregamos|entregan)\b',
+    r'\b(?:observacion\w*|preparacion|personas|almuerzo|cena|comer|comida|hambre|manizales|promo\w*|descuentos?)\b',
+    r'\b(?:tienen|venden|manejan|ofrecen) \w+')  # Asking what the restaurant offers.
 _ADMIN_BUSINESS = _compile(
     r'\b(?:ventas?|vend\w+|utilidad\w*|margen\w*|gastos?|cobr\w+|demanda|clientes?|segment\w*|k-?means|pca)\b',
     r'\b(?:pronostico(?! del tiempo)|prediccion|ticket|ingresos?|ganancias?|rentab\w*|tendencia|mensual\w*|costos?)\b',

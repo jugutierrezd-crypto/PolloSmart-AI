@@ -55,6 +55,7 @@ No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pon
 | `POLLOSMART_OLLAMA_URL`, `POLLOSMART_OLLAMA_MODEL`, `POLLOSMART_EMBED_MODEL` | Servidor y modelos locales de Ollama para el bot en modo `rag` y el Asistente IA del panel. | `http://127.0.0.1:11434`, `qwen2.5:7b`, `nomic-embed-text` |
 | `POLLOSMART_RAG_PDF`, `POLLOSMART_CHROMA_DIR` | PDF de políticas/catálogo y directorio persistente de ChromaDB (modo `rag`). | `docs/knowledge/catalogo_y_politicas.pdf`, `data/chroma_catalogo` |
 | `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY` | Solo en modo `intelligent`. | sin definir |
+| `POLLOSMART_AI_MAX_STEPS`, `POLLOSMART_AI_MAX_TOKENS`, `POLLOSMART_AI_CONTEXT`, `POLLOSMART_AI_TIMEOUT`, `POLLOSMART_AI_MIN_FREE_MB` | Límites del modelo local: pasos, largo de respuesta, contexto, plazo en segundos y memoria libre mínima. Ver [rendimiento](docs/rendimiento.md). | `3`, `384`, `4096`, `60` panel y `35` bot, según el modelo |
 
 ## Cómo correr
 
@@ -179,7 +180,9 @@ export POLLOSMART_OLLAMA_MODEL=qwen2.5:7b
 export POLLOSMART_EMBED_MODEL=nomic-embed-text
 ```
 
-Indexa `docs/knowledge/catalogo_y_politicas.pdf` en ChromaDB (`data/chroma_catalogo/`) con `PyPDFLoader`, `RecursiveCharacterTextSplitter` y `OllamaEmbeddings`. Ante mensajes libres no cubiertos por reglas, el agente (`create_tool_calling_agent` + `AgentExecutor`) consulta ChromaDB y la carta viva de SQLite (nunca inventa precios) y rechaza preguntas fuera de dominio. En la conversación puede agregar al borrador los productos que el cliente nombra; ver «Guardrails de la IA».
+En la primera pregunta que lo necesita, y solo si el PDF cambió, indexa `docs/knowledge/catalogo_y_politicas.pdf` en ChromaDB (`data/chroma_catalogo/`) con `PyPDFLoader`, `RecursiveCharacterTextSplitter` y `OllamaEmbeddings`. Ante mensajes libres no cubiertos por reglas, el agente (`create_tool_calling_agent` + `AgentExecutor`) consulta ChromaDB y la carta viva de SQLite (nunca inventa precios) y rechaza preguntas fuera de dominio. En la conversación puede agregar al borrador los productos que el cliente nombra; ver «Guardrails de la IA».
+
+La carta, los precios, los horarios y el estado del pedido se responden sin modelo. Antes de llamarlo el bot avisa «Estoy procesando tu consulta»; si tarda demasiado, está ocupado o falta memoria, lo explica y sigue tomando pedidos por reglas. En una máquina chica leé [rendimiento](docs/rendimiento.md): con poca memoria libre, `qwen2.5:7b` no se llama; usá `qwen2.5:1.5b`.
 
 ### Modo inteligente HTTP alternativo (`POLLOSMART_AI_MODE=intelligent`)
 

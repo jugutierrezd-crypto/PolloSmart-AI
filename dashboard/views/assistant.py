@@ -24,10 +24,17 @@ TOOL_LABELS = {
 }
 
 
-def _default_runner(path: Path, question: str) -> dict:
+@st.cache_resource(show_spinner=False, max_entries=4)
+def _assistant(path: str, model: str, base_url: str):
+    """Built once per database and model; the model client is created on the first question that needs it."""
     from app.agents.admin.mining_assistant import AdminMiningAssistant
 
-    return AdminMiningAssistant(path).ask(question)
+    return AdminMiningAssistant(path)
+
+
+def _default_runner(path: Path, question: str) -> dict:
+    return _assistant(str(path), os.getenv('POLLOSMART_OLLAMA_MODEL', ''),
+                      os.getenv('POLLOSMART_OLLAMA_URL', '')).ask(question)
 
 
 def _render_answer(entry: dict, key: str) -> None:
@@ -102,7 +109,7 @@ def assistant(path: Path, *, runner=None) -> None:
 
     execute = runner or _default_runner
     with st.chat_message('assistant'):
-        with st.spinner('Analizando los registros del restaurante...'):
+        with st.spinner('Estoy procesando tu consulta…'):
             try:
                 response = execute(path, question)
             except Exception:

@@ -305,3 +305,11 @@ Aprobado el 2026-12-10: Fases 2 a 5, con «Registrar gasto» en Inicio, ventas p
 - Sigue accesible: «Registrar gasto operativo» al final de Inicio; cobros pendientes con «Solo con pago pendiente» en Pedidos e Historial; cifras por el Asistente IA; CSV de pedidos en Historial.
 - Pruebas: `tests/test_statistics_flag.py` (AppTest con y sin bandera). Cambiadas por diseño: la lista de páginas esperada en `test_dashboard.py` y `qa/test_panel_app.py`; dos pruebas de `qa/test_final_qa.py` encienden la bandera para seguir abriendo Estadísticas.
 - Suite: 1017 pasadas, 231 subpruebas; las dos de `test_final_qa.py` ajustadas después se corrieron aparte (2 pasadas, 12 subpruebas).
+
+### Fase 4: rapidez y estabilidad (hecha)
+- `app/agents/runtime.py`: límites por variable de entorno, control de memoria, una consulta a la vez y plazo. Sin dependencias nuevas.
+- Panel: LangChain se importa solo si hace falta el modelo; el asistente se guarda con `st.cache_resource`; las herramientas devuelven directo (1 llamada en vez de 2).
+- Bot: no carga nada al arrancar; carta, precios y horarios sin modelo; aviso «estoy procesando»; un modelo lento ya no se consulta dos veces.
+- Decisiones: modo sin IA (reglas) del bot sin cambios; el control de memoria estima según el modelo (con `qwen2.5:7b` pide 5.700 MB, más de lo que suele haber libre en la VM); el modelo por defecto no se cambió.
+- Pruebas: `tests/test_ai_runtime.py` (proveedor, reloj y memoria simulados).
+- Comandos para la VM: `docs/rendimiento.md` (no se ejecutó ninguno).

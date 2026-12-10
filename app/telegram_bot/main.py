@@ -58,19 +58,26 @@ def receipts_chat_id(value):
 
 
 def build_rag_provider():
-    """Construct the local Ollama + ChromaDB Agentic RAG provider (lazy import)."""
+    """Construct the local Ollama + ChromaDB Agentic RAG provider (lazy import).
+
+    Nothing is loaded here: the model, the embeddings and the index are opened on the first question that
+    needs them, and the PDF is only reindexed when it changed.
+    """
     from app.agents.customer.agentic_rag import (
-        DEFAULT_CHROMA_DIR, DEFAULT_EMBED_MODEL, DEFAULT_LLM_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_PDF,
+        BOT_TIMEOUT, DEFAULT_CHROMA_DIR, DEFAULT_EMBED_MODEL, DEFAULT_LLM_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_PDF,
         KnowledgeBase, OllamaAgenticRAG,
     )
+    from app.agents.runtime import Limits
     base_url = os.getenv('POLLOSMART_OLLAMA_URL', DEFAULT_OLLAMA_URL)
     kb = KnowledgeBase(
         pdf_path=os.getenv('POLLOSMART_RAG_PDF', str(DEFAULT_PDF)),
         persist_dir=os.getenv('POLLOSMART_CHROMA_DIR', str(DEFAULT_CHROMA_DIR)),
         embed_model=os.getenv('POLLOSMART_EMBED_MODEL', DEFAULT_EMBED_MODEL),
         base_url=base_url,
+        timeout=Limits.from_env(timeout=BOT_TIMEOUT).timeout,
     )
-    kb.ensure_ready()
+    if not kb.pdf_path.is_file():
+        raise FileNotFoundError(f'No se encontró el PDF de conocimiento: {kb.pdf_path}')
     return OllamaAgenticRAG(
         kb,
         model=os.getenv('POLLOSMART_OLLAMA_MODEL', DEFAULT_LLM_MODEL),

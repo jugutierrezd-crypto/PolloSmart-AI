@@ -7,6 +7,7 @@ from uuid import uuid4
 from app.agents.customer.provider import load_skills, validate_intent
 from app.agents.guardrails import log_block, output, rejection
 from app.agents.guardrails.scope import classify, injection_reason
+from app.agents.runtime import SLOW, AIUnavailable, is_timeout
 from app.services.customer_orders import checkout_details
 from app.telegram_bot.messages import (HELP, PROMPTS, Reply, cart_text, confirmation_text, cop, greeting,
                                        order_text, status_detail, summary_text)
@@ -23,6 +24,21 @@ TRACK = re.compile(r'(?:(?:(?:como va|como anda|donde esta|que pasa con|que paso
                    r'seguimiento de|seguir|rastrear|estado de)\s+)?(?:mi|el)\s+pedido(?:\s+([0-9]{1,19}))?'
                    r'|estado|seguimiento|cuando llega|ya viene|como va)')
 DEFAULTS = ('Nombre', '1234567', 'Calle 1', '', 'efectivo')
+# Simple, exact questions answered from the catalog or the document, without calling the model.
+MENU_QUESTION = re.compile(r'(?:(?:ver|mostrar|mostrame|muestrame|pasame|quiero ver) )?(?:la )?(?:carta|menu)'
+                           r'(?: por favor| porfa)?|que (?:venden|tienen|ofrecen)')
+PRICE_QUESTION = re.compile(r'(?:cuanto (?:vale|valen|cuesta|cuestan|sale|salen)|que (?:precio|valor) tienen?|'
+                            r'(?:precio|valor) (?:de|del)) (?:(?:el|la|los|las|un|una) )?(.+?)(?: por favor| porfa)?')
+HOURS_QUESTION = re.compile(r'(?:(?:que|cuales son (?:los |sus )?) ?)?horarios?(?: de atencion)?'
+                            r'(?: tienen| manejan)?|(?:a|hasta) que hora (?:abren|cierran|atienden)'
+                            r'(?: (?:hoy|los (?:sabados|domingos|festivos)|entre semana))?')
+# What the customer reads when the model cannot answer; never details of the machine.
+UNAVAILABLE = {
+    'timeout': SLOW,
+    'busy': 'Estoy procesando otra consulta. Esperá un momento y probá de nuevo.',
+    'memory': 'Ahora no puedo responder consultas libres. Mirá la carta con /menu o escribí, por ejemplo, '
+              '«2 pollos enteros».',
+}
 AFFIRMATIVE = frozenset({'si', 'confirmo', 'confirmar', 'dale', 'listo', 'de una', 'ok', 'claro',
                          'si confirmo', 'si dale', 'si por favor', 'acepto', 'confirmar pedido'})
 NEGATIVE = frozenset({'no', 'no confirmo', 'cancelar', 'descartar'})
@@ -34,6 +50,13 @@ ALIASES = {'hola': '/start', 'buenas': '/start', 'carta': '/menu', 'menu': '/men
            'quiero hacer un pedido': '/pedido', 'carrito': '/carrito', 'mis pedidos': '/mispedidos',
            'ayuda': '/ayuda', 'cancelar pedido': '/cancelar', 'cancelar': '/cancelar',
            'inicio': '/inicio', 'volver': '/inicio', 'finalizar': '/finalizar'}
+
+
+def unavailable_text(error):
+    """Friendly text for a slow or unavailable model; None for any other failure."""
+    if isinstance(error, AIUnavailable):
+        return UNAVAILABLE.get(error.reason, SLOW)
+    return SLOW if is_timeout(error) else None
 
 
 def normalized(value):
@@ -351,6 +374,25 @@ class CustomerConversation:
         known = ' '.join((message, self.transfer_info or '', *map(str, session.get('slots', {}).values())))
         return output.blocked_reason(text, allowed_text=known, vocabulary=self.product_names(tools))
 
+    def quick(self, tools, query):
+        """Carta, prices and hours without the model, or None. `query` has no accents or punctuation."""
+        if MENU_QUESTION.fullmatch(query):
+            return self.categories(tools)
+        if HOURS_QUESTION.fullmatch(query):
+            hours = getattr(self.provider, 'opening_hours', None)
+            text = hours() if callable(hours) else None
+            if isinstance(text, str) and text:
+                return Reply(f'🕒 Horarios de atención\n{text}', (MENU, CART, HOME), (2, 1))
+        if match := PRICE_QUESTION.fullmatch(query):
+            if found := product_matches(match[1], tools.products()):
+                shown = found[:PAGE]
+                buttons = tuple((f"➕ Agregar {p['name'][:32]}", f"add:{p['id']}:1") for p in shown)
+                return Reply('💰 Precios de hoy\n' + '\n'.join(f"• {p['name'][:80]}: {cop(p['price'])}" for p in shown),
+                             buttons + (MENU, CART), (1,) * len(buttons) + (2,))
+            if sold := product_matches(match[1], tools.sold_out()):
+                return sold_out_reply(sold[0]['name'])
+        return None
+
     async def conversational(self, tools, session, message):
         """Handle free-form multi-slot ordering and RAG Q&A while keeping SQLite deterministic.
 
@@ -460,7 +502,7 @@ class CustomerConversation:
             return Reply(text_reply, (MENU, CART, HOME), (2, 1))
         return Reply(self.skill('seguridad'))
 
-    async def natural(self, tools, session, message):
+    async def natural(self, tools, session, message, notify=None):
         query = normalized(message)
         if match := re.fullmatch(r'(?:estado(?: del pedido)?|pedido)\s+#?([0-9]{1,19})', query):
             return self.command(tools, session, f'/estado {match[1]}')
@@ -473,14 +515,20 @@ class CustomerConversation:
             verdict = classify(message, 'cliente', self.product_names(tools))
             if not verdict.allowed:
                 return self.reject(verdict.category, verdict.reason)
-        asked_model = False
+            if reply := self.quick(tools, query):
+                return reply
+        asked_model, note = False, None
         if getattr(self.provider, 'supports_conversational', False) and len(message) <= 300:
             try:
+                if notify:
+                    await notify()
                 if reply := await self.conversational(tools, session, message):
                     return reply
                 asked_model = True  # It had nothing to say: do not ask again, just try the rules.
-            except Exception:
-                pass  # Graceful fallback to deterministic rules if local LLM is unavailable.
+            except Exception as error:
+                # Graceful fallback to deterministic rules. A slow or busy model is not asked twice.
+                note = unavailable_text(error)
+                asked_model = note is not None
         mode, quantity, product = 'add', 1, None
         if match := re.fullmatch(r'(?:cambiar|dejar)(?: a)?\s+([0-9]+)\s+(.+)', query):
             mode, quantity, product = 'set', int(match[1]), match[2]
@@ -507,12 +555,15 @@ class CustomerConversation:
                 return sold_out_reply(sold[0]['name'])
         if self.provider is not None and not asked_model and len(message) <= 300:
             try:
+                if notify:
+                    await notify()
                 instructions = tuple(skill['instruction'] for skill in self.skills.values())
                 timeout = getattr(self.provider, 'timeout', 4)
                 intent = validate_intent(await asyncio.wait_for(self.provider.interpret(
                     message=message, instructions=instructions, catalog=catalog), timeout=timeout), catalog)
-            except Exception:
+            except Exception as error:
                 intent = None  # Intent provider is optional; do not log raw errors or message content.
+                note = unavailable_text(error)
             if intent:
                 if intent['action'] == 'menu':
                     return self.categories(tools)
@@ -534,9 +585,11 @@ class CustomerConversation:
                              (('Agregar al carrito', f"add:{product['id']}:{intent['quantity']}"),))
         if unrecognized_product:
             return Reply('No pude identificar ese producto. Usá /menu o indicá el nombre de la carta.')
+        if note:
+            return Reply(note, (MENU, CART, HOME), (2, 1))
         return Reply(self.skill('seguridad'))
 
-    async def respond(self, sender, session, *, message='', callback=None, first_name=None):
+    async def respond(self, sender, session, *, message='', callback=None, first_name=None, notify=None):
         tools = CustomerTools(self.orders, sender)
         try:
             if callback is not None:
@@ -575,7 +628,7 @@ class CustomerConversation:
                 return self.collect(session, message)
             if alias := ALIASES.get(normalized(message)):
                 return self.command(tools, session, alias, first_name)
-            return await self.natural(tools, session, message)
+            return await self.natural(tools, session, message, notify)
         except ValueError as error:
             explanation = str(error)
             if explanation.startswith(('Expected ', 'Record not found', 'Discount exceeds', 'Only ', 'Cannot ')):

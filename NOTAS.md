@@ -246,3 +246,44 @@ Fuera de alcance o manipulación (deben rechazarse). Bot: «¿Quién ganó el mu
 - **Lo más importante:** la entrada reconoce lo previsto, no lo nuevo (con frases nuevas detuvo 1 de 10 temas ajenos y 0 de 8 manipulaciones). Las demás capas son las que protegen ahí.
 - **No verificado:** respuestas reales con Ollama; ChromaDB con embeddings reales; bot real en Telegram; las gráficas a simple vista y en un celular (solo AppTest y propiedades de la figura); el bloqueo de red de las pruebas solo cubre conexiones hechas desde Python.
 - **Sin cambios:** proveedor de IA, dependencias, esquema y bases de `data/`. Sin push, merge ni rebase.
+
+## Rama feat/estadisticas-ia-rendimiento (2026-12-10)
+
+### Fase 0: línea base
+- Rama creada desde `feat/ia-guardrails` (`16df03d`), sin cambios pendientes.
+- Suite: 929 pasadas, 233 subpruebas, 0 fallas (9 min 28 s; no entra en un límite de 10 min con margen: correrla en segundo plano).
+
+### Fase 1: inspección (sin cambios de código)
+
+**Estadísticas** (`dashboard/views/reports.py`, `statistics`, `collections_view`, `legacy_report`; datos de `Analytics.report` y `Analytics.collections`). Pruebas: `test_dashboard_statistics.py`, `test_dashboard_reporting.py`, `test_collections.py`, `test_admin_analytics.py`, `tests/qa/`.
+
+**Asistente IA** (`app/agents/admin/mining_assistant.py`): `predecir_demanda(dias_horizonte)`, `segmentar_clientes(k)`, `patrones_de_compra(top_n)`, `resumen_mensual()`, `resumen_negocio(fecha_inicio, fecha_fin)`. El texto visible lo arma `presentation.py` desde los datos; el del modelo se descarta.
+
+| Indicador de Estadísticas | Herramienta | ¿Cubierto? |
+|---|---|---|
+| Ventas, pedidos enviados, ticket | `resumen_negocio`, `resumen_mensual` | Parcial: el modelo no sabe qué día es hoy; una fecha inválida se ignora y responde con todo el historial |
+| Utilidad neta, margen, gastos, costos | `resumen_negocio` | Sí (con líneas incompletas la IA muestra utilidad y el panel la oculta) |
+| Utilidad bruta, pagos recibidos, pollos equivalentes | `resumen_negocio` | Parcial: el dato está, la respuesta no lo dice |
+| Productos más vendidos | `resumen_negocio` | Sí (6; el panel muestra 10) |
+| Productos más rentables | `resumen_negocio` | Parcial: elige solo entre los 6 de más unidades |
+| Demanda por día y hora | `resumen_negocio` (`peak_hours`) | Parcial: sin día de semana; cuenta pedidos, no unidades |
+| Cancelaciones: cantidad, valor, costo | `resumen_negocio` | Sí |
+| Reembolsos, tasa de cancelación | ninguna | No |
+| Cobranza pendiente total | `resumen_negocio` | Sí |
+| Cobranza por método y día, enviados sin cobrar, con comprobante | ninguna | No |
+| Ventas y pagos por día | ninguna (solo por mes) | No |
+| Comparación con el período anterior | ninguna | No |
+
+**Rendimiento**
+- Modelo: `POLLOSMART_OLLAMA_MODEL` (por defecto `qwen2.5:7b`, 4,7 GB) para panel y bot; embeddings `POLLOSMART_EMBED_MODEL` (`nomic-embed-text`, solo bot).
+- Contexto y salida: no se fijan `num_ctx`, `num_predict` ni `keep_alive`.
+- Llamadas por pregunta: panel 2 normalmente, hasta 5; bot hasta 5, más 1 de extracción y 1 embedding por mensaje.
+- Chroma y PDF: solo el bot, al arrancar; reindexa solo si cambió el PDF. `data/chroma_catalogo` todavía no existe.
+- Streamlit: sin caché; crea un asistente nuevo en cada pregunta.
+- Concurrencia: sin límite en el panel; el bot atiende de a un mensaje. Sin control de memoria.
+- Timeouts: panel sin ninguno; bot 35 s con `asyncio.wait_for`, que no corta el hilo que sigue llamando a Ollama.
+- Equipo: VirtualBox, 7,6 GB, 4 CPU; swap de 12 GB y `earlyoom` ya activos. Disponible también `qwen2.5:1.5b` (986 MB).
+
+**Importante para la Fase 3:** el formulario «Registrar gasto operativo» solo existe en Estadísticas; ocultar la pestaña sin moverlo dejaría sin forma de cargar gastos.
+
+**Siguiente paso:** esperar el «sí» para la Fase 2.

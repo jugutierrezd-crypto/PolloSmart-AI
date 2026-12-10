@@ -110,6 +110,100 @@ streamlit run dashboard/main.py --server.address 127.0.0.1
 
 `seed_demo.py` crea pedidos con los mismos servicios que el bot y el panel, con más pedidos de viernes a domingo y en horas pico, todos los estados, cancelaciones, pagos recibidos y pendientes, gastos y un producto agotado. Todo dato de persona dice FICTICIO. Se niega a escribir en `data/pollosmart.sqlite3` o en una base con datos no ficticios, y deja los avisos de Telegram marcados como enviados. **No inicies el bot con esta base.** `verify_demo.py` recalcula ventas, utilidad y margen por separado y los compara con el panel.
 
+### Proyecto completo con Ollama (paso a paso)
+
+Corré todo desde la raíz del proyecto, con una terminal para el panel y otra para el bot.
+
+#### a. Requisitos
+
+Ollama instalado y corriendo, los modelos descargados y el entorno virtual activado (ver [Instalación](#instalación)):
+
+```bash
+curl http://127.0.0.1:11434          # tiene que responder «Ollama is running»
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
+source .venv/bin/activate
+```
+
+#### b. Datos de demostración (FICTICIOS)
+
+```bash
+python scripts/seed_demo.py --db data/demo-mes.sqlite3 --days 30 --seed 1 --replace
+export POLLOSMART_DB="$PWD/data/demo-mes.sqlite3"
+```
+
+`--replace` borra y vuelve a crear esa base de demostración.
+
+#### c. Terminal del panel
+
+```bash
+source .venv/bin/activate
+export POLLOSMART_DB="$PWD/data/demo-mes.sqlite3"
+export POLLOSMART_AI_MODE=rag
+export POLLOSMART_OLLAMA_MODEL=qwen2.5:3b
+export POLLOSMART_EMBED_MODEL=nomic-embed-text
+python -m dashboard.auth             # inventá una contraseña de 14+ caracteres y copiá el hash que muestra
+read -rsp 'Hash administrativo: ' POLLOSMART_ADMIN_PASSWORD_HASH; printf '\n'
+export POLLOSMART_ADMIN_PASSWORD_HASH
+streamlit run dashboard/main.py --server.address 127.0.0.1
+```
+
+Abrí <http://localhost:8501> e ingresá la contraseña (no el hash). El Asistente IA usa `POLLOSMART_OLLAMA_MODEL`; `POLLOSMART_AI_MODE` y `POLLOSMART_EMBED_MODEL` solo los lee el bot.
+
+#### d. Terminal del bot
+
+No inicies el bot con la base de demostración: usá la base de prueba. Para que el panel muestre los pedidos que entren por el bot, exportá esa misma `POLLOSMART_DB` también en la terminal del panel antes de `streamlit run`.
+
+```bash
+source .venv/bin/activate
+export POLLOSMART_DB="$PWD/data/pollosmart-telegram-test.sqlite3"
+python -m app.database.sqlite        # crea o actualiza la base de prueba
+export POLLOSMART_AI_MODE=rag
+export POLLOSMART_OLLAMA_MODEL=qwen2.5:3b
+export POLLOSMART_EMBED_MODEL=nomic-embed-text
+read -rsp 'Token de Telegram: ' TELEGRAM_BOT_TOKEN; printf '\n'   # pegá <tu-token>
+export TELEGRAM_BOT_TOKEN
+python -m app.telegram_bot.main
+unset TELEGRAM_BOT_TOKEN             # al detenerlo
+```
+
+#### e. Modo sin IA
+
+En el bot, es el modo por defecto:
+
+```bash
+export POLLOSMART_AI_MODE=deterministic
+```
+
+El panel no lee esa variable: las preguntas claras sobre ventas, gastos, cobranza o productos nunca usan el modelo, y para que las abiertas tampoco lo llamen podés exigir una memoria que no existe:
+
+```bash
+export POLLOSMART_AI_MIN_FREE_MB=1000000     # `unset POLLOSMART_AI_MIN_FREE_MB` para volver a usar la IA
+```
+
+#### f. Comprobar que usa Ollama
+
+Hacé una pregunta abierta («¿Cómo va el negocio?» en el panel, «¿Qué me recomendás para 4 personas?» en el bot) y, mientras responde, corré en otra terminal:
+
+```bash
+ollama ps                            # tiene que aparecer qwen2.5:3b
+```
+
+Las preguntas claras (ventas o cobranza en el panel; carta, precios u horarios en el bot) se responden sin modelo, así que no sirven para esta prueba.
+
+#### g. Si sale «poca memoria libre»
+
+El panel dice «Hay poca memoria libre en el equipo, así que por ahora respondo sin IA»; el bot, «Ahora no puedo responder consultas libres». Antes de llamar al modelo el programa mira cuánta memoria queda (`free -h`). Causas habituales:
+
+- No definiste `POLLOSMART_OLLAMA_MODEL` en esa terminal y se usa `qwen2.5:7b`, que pide 5.700 MB libres.
+- Falta RAM: cerrá otros programas o usá un modelo más chico. `qwen2.5:3b` pide 2.900 MB y `qwen2.5:1.5b`, 1.850 MB.
+
+```bash
+export POLLOSMART_OLLAMA_MODEL=qwen2.5:1.5b   # después reiniciá el panel o el bot
+```
+
+`POLLOSMART_AI_MIN_FREE_MB` cambia el mínimo exigido (`0` apaga el control). Bajarlo puede congelar la máquina. En una VM chica guardá tu trabajo antes de probar el modelo; límites, mediciones y qué hacer si se congela están en [docs/rendimiento.md](docs/rendimiento.md).
+
 ### Pruebas
 
 ```bash

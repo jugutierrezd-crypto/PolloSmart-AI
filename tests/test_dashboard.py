@@ -39,7 +39,7 @@ def test_dashboard_auth_gate_and_navigation(monkeypatch, tmp_path):
         app.sidebar.radio[0].set_value(page).run()
         assert not app.exception, page
         assert app.title[0].value == page
-    assert 'todavía no está conectado' in app.info[0].value
+    assert app.chat_input and not app.chat_input[0].disabled
     setup = Restaurant(db)
     customer_id = setup.register_customer('Cliente de prueba', 123, '3000000000', 'Calle de prueba')
     order_id = setup.create_order(customer_id, 'Calle de prueba', 'ui-checkout')

@@ -2,7 +2,7 @@
 
 Sistema de pedidos para un restaurante de pollos: un **bot de Telegram** en español donde los clientes arman su pedido, y un **panel web local** (Streamlit) donde el restaurante lo atiende, administra la carta y consulta sus finanzas. Los dos comparten una única base **SQLite**.
 
-El bot funciona por reglas, sin proveedor de IA. Hay un modo inteligente opcional que solo interpreta mensajes libres; nunca confirma, cancela ni cambia precios.
+El bot funciona por reglas sin proveedor externo por defecto, e incluye un modo **Agentic RAG local** (`POLLOSMART_AI_MODE=rag` con Ollama + ChromaDB) para responder consultas libres sobre políticas y recomendaciones usando siempre precios vivos de SQLite. El panel incluye un **Asistente IA conversacional de minería de datos** (pronóstico de demanda, segmentación PCA + K-Means y patrones de compra).
 
 > 📷 **Captura pendiente:** conversación del bot (carta → resumen → confirmación).
 > 📷 **Captura pendiente:** panel, página Inicio con alertas de pedidos.
@@ -13,9 +13,10 @@ El bot funciona por reglas, sin proveedor de IA. Hay un modo inteligente opciona
 | Componente | Qué hace | Dónde |
 |---|---|---|
 | Bot de Telegram | Carta por categorías, carrito, datos de entrega, resumen con total, elección de pago, confirmación, seguimiento y cancelaciones. | `app/telegram_bot/`, `app/tools/`, `app/services/customer_orders.py` |
-| Panel web | Inicio con alertas, tablero de pedidos, historial, productos (con agotados), estadísticas, finanzas, gastos y CSV. Acceso con contraseña. | `dashboard/` |
+| Panel web | Inicio con alertas, tablero de pedidos, historial, productos (con agotados), estadísticas, finanzas, gastos, CSV y **Asistente IA** conversacional de minería de datos. Acceso con contraseña. | `dashboard/`, `app/agents/admin/` |
 | SQLite | Catálogo, clientes, pedidos, historial de estados, pagos, cancelaciones, gastos y cola de avisos de Telegram. Esquema versionado (v4). | `app/database/` |
-| Servicios | Reglas de negocio compartidas: pedidos, catálogo, finanzas y avisos. | `app/services/` |
+| Servicios y ML | Reglas de negocio compartidas (pedidos, catálogo, finanzas, avisos) y motor de minería de datos (`Ridge`, `PCA + K-Means`, *market basket* y anomalías). | `app/services/` |
+| Agentic RAG | Base documental PDF + índice vectorial ChromaDB + agente *tool-calling* sobre Ollama local. | `app/agents/customer/`, `docs/knowledge/` |
 
 ## Instalación
 
@@ -27,7 +28,15 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Dependencias: `python-telegram-bot`, `httpx`, `streamlit`, `pandas`, `plotly` y `pytest` (versiones fijas en `requirements.txt`).
+Dependencias: `python-telegram-bot`, `httpx`, `streamlit`, `pandas`, `plotly`, `pytest`, `scikit-learn`, `langchain`, `langchain-ollama`, `langchain-community`, `langchain-chroma`, `chromadb` y `pypdf` (`requirements.txt`).
+
+Para usar los modos locales de IA (Agentic RAG en Telegram y Asistente IA en el panel), instalá **Ollama** y descargá los dos modelos locales:
+
+```bash
+ollama serve                           # si no corre como servicio
+ollama pull nomic-embed-text           # embeddings externos para ChromaDB
+ollama pull qwen2.5:7b                 # LLM local para tool calling en español
+```
 
 ## Variables de entorno
 
@@ -41,8 +50,10 @@ No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pon
 | `POLLOSMART_DELIVERY_FEE` | Domicilio en COP enteros. | `5000` |
 | `POLLOSMART_TRANSFER_INFO` | Datos para transferir que el bot muestra tras un pedido por transferencia (texto, hasta 300 caracteres). Sin ella usa un texto genérico y lo avisa en el registro. | sin definir |
 | `POLLOSMART_RECEIPTS_CHAT_ID` | Chat de Telegram del restaurante (un grupo o tu chat con el bot) donde el bot copia los comprobantes de transferencia. Sin ella, el panel igual muestra que llegó un comprobante. | sin definir |
-| `POLLOSMART_AI_MODE` | `deterministic` (reglas) o `intelligent`. | `deterministic` |
-| `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY` | Solo en modo inteligente. | sin definir |
+| `POLLOSMART_AI_MODE` | `deterministic` (reglas), `rag` (Agentic RAG local con Ollama + ChromaDB) o `intelligent` (HTTP OpenAI-compatible). | `deterministic` |
+| `POLLOSMART_OLLAMA_URL`, `POLLOSMART_OLLAMA_MODEL`, `POLLOSMART_EMBED_MODEL` | Servidor y modelos locales de Ollama para el bot en modo `rag` y el Asistente IA del panel. | `http://127.0.0.1:11434`, `qwen2.5:7b`, `nomic-embed-text` |
+| `POLLOSMART_RAG_PDF`, `POLLOSMART_CHROMA_DIR` | PDF de políticas/catálogo y directorio persistente de ChromaDB (modo `rag`). | `docs/knowledge/catalogo_y_politicas.pdf`, `data/chroma_catalogo` |
+| `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY` | Solo en modo `intelligent`. | sin definir |
 
 ## Cómo correr
 
@@ -87,8 +98,11 @@ Para ver el panel con un mes de datos sin tocar datos reales:
 
 ```bash
 python -m scripts.seed_demo --db data/pollosmart-demo.sqlite3 [--days 30] [--seed 2026] [--replace]
-python -m scripts.verify_demo --db data/pollosmart-demo.sqlite3
-export POLLOSMART_DB="$PWD/data/pollosmart-demo.sqlite3"
+# Para entrenar/evaluar los modelos de minería de datos (6 meses con tendencia, estacionalidad y 4 perfiles):
+python -m scripts.seed_demo --db data/pollosmart-demo-ml.sqlite3 --days 180 --weekday-orders 12 --weekend-orders 22 --customers 80 --profile realistic --replace
+python -m scripts.verify_demo --db data/pollosmart-demo-ml.sqlite3
+python -m scripts.evaluate_ml_rag --db data/pollosmart-demo-ml.sqlite3 [--live-ollama] [--json-out data/eval_report.json]
+export POLLOSMART_DB="$PWD/data/pollosmart-demo-ml.sqlite3"
 streamlit run dashboard/main.py --server.address 127.0.0.1
 ```
 
@@ -124,7 +138,7 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 | Historial | Pedidos entregados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. En el detalle se puede registrar el pago de un pedido entregado. |
 | Productos | Alta y edición de productos; botón **Marcar agotado / Volver a ofrecer**. Los cambios aplican a pedidos futuros. |
 | Estadísticas | Ventas, rentabilidad, productos y cancelaciones por período, comparación con el período anterior, registro de gastos y CSV sin datos personales. |
-| Asistente IA | Vista de lo que se podrá preguntar; todavía no está conectado. |
+| Asistente IA | Chat local de minería de datos sobre Ollama (`create_tool_calling_agent`): pronóstico de demanda (`Ridge`), segmentación de clientes (`StandardScaler + PCA + K-Means`), productos frecuentes juntos, días atípicos y KPIs exactos con evidencia auditable y sin datos personales. |
 
 ## Estados y cancelaciones
 
@@ -155,7 +169,19 @@ El panel exige confirmar y escribir un motivo antes de cancelar; los pedidos env
 
 Los precios y totales salen siempre del catálogo y se guardan por línea; nunca del texto del cliente ni del modelo. Solo se guarda la **preferencia de pago**: no se cobra ni se simula un pago. Los gastos cuentan por la fecha en que se registran. El CSV de pedidos excluye identificadores, teléfono, dirección y texto libre.
 
-## Modo inteligente (opcional)
+## Modo Agentic RAG e IA local (Ollama + ChromaDB)
+
+### Bot de clientes (`POLLOSMART_AI_MODE=rag`)
+
+```bash
+export POLLOSMART_AI_MODE=rag
+export POLLOSMART_OLLAMA_MODEL=qwen2.5:7b
+export POLLOSMART_EMBED_MODEL=nomic-embed-text
+```
+
+Indexa `docs/knowledge/catalogo_y_politicas.pdf` en ChromaDB (`data/chroma_catalogo/`) con `PyPDFLoader`, `RecursiveCharacterTextSplitter` y `OllamaEmbeddings`. Ante mensajes libres no cubiertos por reglas, el agente (`create_tool_calling_agent` + `AgentExecutor`) consulta ChromaDB y la carta viva de SQLite (nunca inventa precios ni modifica el carrito sin botón de confirmación) y rechaza preguntas fuera de dominio.
+
+### Modo inteligente HTTP alternativo (`POLLOSMART_AI_MODE=intelligent`)
 
 ```bash
 export POLLOSMART_AI_MODE=intelligent
@@ -170,15 +196,17 @@ La URL es la ruta completa de Chat Completions (HTTPS, o HTTP de loopback). El m
 
 ```
 app/
-  agents/customer/     contrato de intenciones y transporte opcional de IA
-  database/            SQLite: transacciones, esquema v3 y migraciones
-  services/            restaurant, customer_orders, catalog, analytics, notifications
+  agents/admin/        asistente administrativo conversacional de minería de datos (Ollama + tools)
+  agents/customer/     contrato de intenciones, Agentic RAG local (ChromaDB + Ollama) y transporte HTTP opcional
+  database/            SQLite: transacciones, esquema v4 y migraciones
+  services/            restaurant, customer_orders, catalog, analytics, ml_mining y notifications
   skills/customer/     mensajes e instrucciones por tema (JSON)
   telegram_bot/        polling, conversación, mensajes, teclados y cola de avisos
   tools/               operaciones del cliente ligadas a su ID de Telegram
-dashboard/             panel Streamlit: main (acceso y navegación), views/, consultas y utilidades
-scripts/               seed_demo.py (base FICTICIA) y verify_demo.py (verificación del panel)
-tests/                 suite offline; tests/qa/ con las pruebas de QA
+dashboard/             panel Streamlit: main (acceso y navegación), views/ (incluido Asistente IA), consultas y utilidades
+scripts/               seed_demo.py (standard y realistic), verify_demo.py, build_knowledge_pdf.py y evaluate_ml_rag.py
+tests/                 suite offline (ML, Agentic RAG, asistente admin, bot, panel y QA)
+docs/knowledge/        PDF de políticas y guía comercial del restaurante para ChromaDB
 design/                sistema visual (system.md) y maquetas
 docs/dashboard/        auditoría del panel y benchmark
 data/                  bases SQLite locales (ignoradas por Git)
@@ -188,12 +216,11 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 **Implementado y probado** (654 pruebas y 143 subpruebas, offline):
 
-- Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), comprobantes de transferencia por el chat, confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados.
-- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos y CSV.
+- Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), comprobantes de transferencia por el chat, confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados y modo **Agentic RAG local** (PDF + ChromaDB + Ollama + carta viva SQLite).
+- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos, CSV y **Asistente IA** conversacional de minería de datos (pronóstico Ridge, PCA + K-Means, patrones de compra y días atípicos).
 - Avisos de Telegram persistentes, sin duplicar eventos, con reintentos.
-- Base de demostración FICTICIA de un mes y verificación independiente de las cifras.
+- Base de demostración FICTICIA (estándar de 1 mes y realista multimensual para ML), verificación contable independiente y evaluación reproducible (`scripts/evaluate_ml_rag.py`).
 
 **Pendiente:**
 
-- Agente administrativo (vista Asistente IA) y evaluación con un modelo real.
-- Verificación manual con el bot real en Telegram y del panel en un celular (375 px).
+- Verificación manual del panel en un celular (375 px) y pruebas de campo en producción con clientes reales.

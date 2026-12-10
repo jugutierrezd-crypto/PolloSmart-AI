@@ -103,16 +103,8 @@ def main():
 
 def render(path, page, expiry):
     if page == 'Asistente IA':
-        st.info('El agente administrativo todavía no está conectado. No se envían mensajes ni se generan respuestas.')
-        st.markdown('**Preguntas que podrás hacer**')
-        st.markdown('''- ¿Cuánto vendimos hoy?
-- ¿Cuánto dinero ganamos este mes?
-- ¿Cuántos pollos vendimos este año?
-- ¿Cuál es nuestro producto más rentable?
-- ¿Cuántos pedidos fueron cancelados?
-- ¿En qué horarios tenemos más ventas?
-- ¿Cómo se comportaron las ventas frente al mes anterior?''')
-        st.chat_input('Preguntale a PolloSmart', disabled=True)
+        from dashboard.views.assistant import assistant
+        assistant(path)
     elif page == 'Inicio':
         from dashboard.views.home import home
         home(path, expiry=expiry)

@@ -21,6 +21,11 @@ TRACK = re.compile(r'(?:(?:(?:como va|como anda|donde esta|que pasa con|que paso
                    r'seguimiento de|seguir|rastrear|estado de)\s+)?(?:mi|el)\s+pedido(?:\s+([0-9]{1,19}))?'
                    r'|estado|seguimiento|cuando llega|ya viene|como va)')
 DEFAULTS = ('Nombre', '1234567', 'Calle 1', '', 'efectivo')
+AFFIRMATIVE = frozenset({'si', 'confirmo', 'confirmar', 'dale', 'listo', 'de una', 'ok', 'claro',
+                         'si confirmo', 'si dale', 'si por favor', 'acepto', 'confirmar pedido'})
+NEGATIVE = frozenset({'no', 'no confirmo', 'cancelar', 'descartar'})
+SLOT_LABELS = (('name', 'nombre'), ('phone', 'teléfono'), ('address', 'dirección'),
+               ('payment', 'método de pago (efectivo o transferencia)'))
 BUTTONS = {'Ver carta': '/menu', 'Realizar pedido': '/pedido', 'Ver carrito': '/carrito',
            'Consultar mis pedidos': '/mispedidos', 'Cancelar pedido': '/cancelar', 'Ayuda': '/ayuda'}
 ALIASES = {'hola': '/start', 'buenas': '/start', 'carta': '/menu', 'menu': '/menu',
@@ -271,6 +276,7 @@ class CustomerConversation:
             if pending.get('key') == key and len(pending['fields']) == len(FIELDS):
                 order = tools.confirm_order(order_id, key, pending['cart'], tuple(pending['fields']))
                 session.pop('checkout', None)
+                session.pop('slots', None)
             else:
                 order = tools.confirm_order(order_id, key)
             return Reply(confirmation_text(order, self.transfer_info),
@@ -327,8 +333,106 @@ class CustomerConversation:
                 if cart and cart['id'] == number:
                     result = tools.discard_draft(number)
                     session.pop('checkout', None)
+                    session.pop('slots', None)
                     return Reply(result)
         return Reply('Ese botón ya venció. Abrí /menu o /carrito para seguir.')
+
+    async def conversational(self, tools, session, message):
+        """Handle free-form multi-slot ordering and RAG Q&A while keeping SQLite deterministic."""
+        catalog = tools.products()
+        valid_ids = {p['id']: p for p in catalog}
+        instructions = tuple(skill['instruction'] for skill in self.skills.values())
+        timeout = getattr(self.provider, 'timeout', 35)
+        result = await asyncio.wait_for(
+            self.provider.converse(
+                message=message,
+                instructions=instructions,
+                catalog=catalog,
+                cart=tools.cart(),
+                slots=session.get('slots', {}),
+            ),
+            timeout=timeout,
+        )
+        if not isinstance(result, dict):
+            return Reply(self.skill('seguridad'))
+
+        mutated = False
+        for pid, qty in result.get('add') or ():
+            if type(pid) is int and pid in valid_ids and type(qty) is int and 1 <= qty <= 99:
+                draft = tools.create_draft()
+                tools.add_product(draft['id'], pid, qty)
+                mutated = True
+        for pid in result.get('remove') or ():
+            cart = tools.cart()
+            if cart and type(pid) is int and any(i['product_id'] == pid for i in cart['items']):
+                tools.remove_product(cart['id'], pid)
+                mutated = True
+
+        slots = dict(session.get('slots') or {})
+        incoming = result.get('slots') or {}
+        errors = []
+        for idx, field in enumerate(FIELDS):
+            if field not in incoming or incoming[field] in (None, ''):
+                continue
+            raw = str(incoming[field]).strip()
+            if field == 'notes' and normalized(raw) in ('sin observaciones', 'ninguna', 'no'):
+                raw = ''
+            if field == 'payment':
+                raw = normalized(raw)
+            probe = list(DEFAULTS)
+            probe[idx] = raw
+            try:
+                slots[field] = checkout_details(*probe)[idx]
+            except ValueError as err:
+                errors.append(str(err))
+        if slots:
+            session['slots'] = slots
+
+        cart = tools.cart()
+        if cart and cart['items'] and sold_out_names(tools, cart):
+            return self.cart(tools, cart)
+
+        if cart and cart['items'] and all(slots.get(k) for k in ('name', 'phone', 'address', 'payment')) and not errors:
+            fields = list(checkout_details(
+                slots['name'], slots['phone'], slots['address'], slots.get('notes', ''), slots['payment']
+            ))
+            key = uuid4().hex
+            session['checkout'] = {'cart': cart, 'fields': fields, 'key': key}
+            return Reply(
+                summary_text(cart, *fields) + '\n\n💬 Escribí «sí» o tocá ✅ Confirmar pedido para registrarlo.',
+                (('✅ Confirmar pedido', f"confirm:{cart['id']}:{key}"),
+                 ('✏️ Cambiar', 'change:0'), ('❌ Cancelar', 'stop:0')),
+                (1, 2),
+            )
+
+        if mutated or incoming or errors:
+            parts = []
+            if errors:
+                parts.append('⚠️ ' + ' '.join(errors))
+            if cart and cart['items']:
+                parts.append(cart_text(cart))
+                missing = [lbl for k, lbl in SLOT_LABELS if not slots.get(k)]
+                if missing:
+                    parts.append('📝 Para registrarlo, decime tu ' + ', '.join(missing)
+                                 + ' (o agregá otro producto).')
+                return Reply('\n\n'.join(parts),
+                             (('✅ Finalizar pedido', f"checkout:{cart['id']}"), MENU, CART), (1, 2))
+            if parts:
+                return Reply('\n\n'.join(parts) + '\n\nDecime qué productos querés pedir o mirá la carta.',
+                             (MENU, HOME), (2,))
+
+        text_reply = (result.get('text') or '').strip()
+        proposal = result.get('proposal')
+        if proposal and len(proposal) == 2:
+            pid, qty = proposal
+            if type(pid) is int and pid in valid_ids and type(qty) is int and 1 <= qty <= 99:
+                product = valid_ids[pid]
+                label = f"➕ Agregar {qty} × {product['name'][:32]}"
+                body = text_reply or f"¿Querés agregar {qty} × {product['name'][:80]}?"
+                return Reply(body, ((label, f"add:{pid}:{qty}"), MENU, CART), (1, 2))
+        if text_reply:
+            return Reply(text_reply, (MENU, CART, HOME), (2, 1))
+        return Reply(self.skill('seguridad'))
 
     async def natural(self, tools, session, message):
         query = normalized(message)
@@ -339,6 +443,11 @@ class CustomerConversation:
         query = ' '.join(re.findall(r'[a-z0-9]+', query))  # Ignore emojis and punctuation in product text.
         if match := TRACK.fullmatch(query):
             return order_text_reply(tools.status(int(match[1]))) if match[1] else self.track(tools)
+        if getattr(self.provider, 'supports_conversational', False) and len(message) <= 300:
+            try:
+                return await self.conversational(tools, session, message)
+            except Exception:
+                pass  # Graceful fallback to deterministic rules if local LLM is unavailable.
         mode, quantity, product = 'add', 1, None
         if match := re.fullmatch(r'(?:cambiar|dejar)(?: a)?\s+([0-9]+)\s+(.+)', query):
             mode, quantity, product = 'set', int(match[1]), match[2]
@@ -366,8 +475,9 @@ class CustomerConversation:
         if self.provider is not None and len(message) <= 300:
             try:
                 instructions = tuple(skill['instruction'] for skill in self.skills.values())
+                timeout = getattr(self.provider, 'timeout', 4)
                 intent = validate_intent(await asyncio.wait_for(self.provider.interpret(
-                    message=message, instructions=instructions, catalog=catalog), timeout=4), catalog)
+                    message=message, instructions=instructions, catalog=catalog), timeout=timeout), catalog)
             except Exception:
                 intent = None  # Intent provider is optional; do not log raw errors or message content.
             if intent:
@@ -377,6 +487,13 @@ class CustomerConversation:
                     return Reply(HELP)
                 if intent['action'] == 'cart':
                     return self.cart(tools)
+                if intent['action'] == 'answer':
+                    if 'product_id' in intent:
+                        product = next(p for p in catalog if p['id'] == intent['product_id'])
+                        label = f"➕ Agregar {intent['quantity']} × {product['name'][:32]}"
+                        return Reply(intent['text'],
+                                     ((label, f"add:{product['id']}:{intent['quantity']}"), MENU, CART), (1, 2))
+                    return Reply(intent['text'], (MENU, CART, HOME), (2, 1))
                 product = next(p for p in catalog if p['id'] == intent['product_id'])
                 return Reply(f"¿Querés agregar {intent['quantity']} × {product['name'][:80]}?",
                              (('Agregar al carrito', f"add:{product['id']}:{intent['quantity']}"),))
@@ -398,6 +515,22 @@ class CustomerConversation:
                 if not message:
                     return Reply('Escribí el dato solicitado o usá /carrito para volver.')
                 word = normalized(message)
+                checkout = session['checkout']
+                if (getattr(self.provider, 'supports_conversational', False)
+                        and len(checkout['fields']) == len(FIELDS) and not checkout.get('repay')):
+                    phrase = ' '.join(re.findall(r'[a-z0-9]+', word))
+                    if phrase in AFFIRMATIVE:
+                        order = tools.confirm_order(
+                            checkout['cart']['id'], checkout['key'], checkout['cart'], tuple(checkout['fields'])
+                        )
+                        session.pop('checkout', None)
+                        session.pop('slots', None)
+                        return Reply(confirmation_text(order, self.transfer_info),
+                                     (('📦 Ver estado', f"status:{order['id']}"), HOME), (2,))
+                    if phrase in NEGATIVE:
+                        session.pop('checkout', None)
+                        return Reply('Pedido sin confirmar. Decime qué querés cambiar o usá /carrito.',
+                                     (CART, MENU), (2,))
                 if word in STOP_WORDS:
                     return self.callback(tools, session, 'stop:0')
                 if alias := ALIASES.get(word):  # «ayuda», «carta»… are requests, not delivery data.

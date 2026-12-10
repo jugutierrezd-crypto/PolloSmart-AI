@@ -147,3 +147,68 @@ def test_agentic_rag_out_of_scope_falls_back_to_security_skill(kb, env):
     chatbot = CustomerConversation(orders, provider=rag)
     reply = asyncio.run(chatbot.respond(501, {}, message='¿Cuál es la capital de Francia?'))
     assert reply.text.startswith('Solo puedo ayudarte')
+
+
+def test_conversational_slot_filling_completes_order_with_text_yes(kb, env):
+    _, restaurant, orders = env
+    products = orders.products()
+    whole = next(p for p in products if p['name'] == 'Pollo entero')
+    fries = next(p for p in products if p['name'] == 'Porción de papas')
+
+    turns = iter(('order_and_address', 'bad_phone', 'name_and_phone'))
+
+    class MultiTurnExecutor:
+        def __init__(self, tools):
+            self.by_name = {t.name: t for t in tools}
+
+        def invoke(self, _payload):
+            step = next(turns)
+            if step == 'order_and_address':
+                self.by_name['agregar_al_pedido'].invoke({'product_id': whole['id'], 'quantity': 1})
+                self.by_name['agregar_al_pedido'].invoke({'product_id': fries['id'], 'quantity': 1})
+                self.by_name['registrar_datos_entrega'].invoke({
+                    'direccion': 'Calle 20 #15-30 Palermo',
+                    'metodo_pago': 'efectivo',
+                })
+                return {'output': 'Agregado.'}
+            if step == 'bad_phone':
+                self.by_name['registrar_datos_entrega'].invoke({'telefono': '123'})
+                return {'output': 'Dato recibido.'}
+            self.by_name['registrar_datos_entrega'].invoke({
+                'nombre': 'Brayan Pisso',
+                'telefono': '3124567890',
+                'observaciones': 'sin salsa',
+            })
+            return {'output': 'Listo.'}
+
+    rag = OllamaAgenticRAG(kb, executor_factory=lambda tools, _prompt: MultiTurnExecutor(tools))
+    chatbot = CustomerConversation(orders, provider=rag)
+    state = {}
+
+    # Turn 1: items + address + payment -> adds to SQLite draft (39000 + 7000 + 5000 = 51000) and asks only missing.
+    r1 = asyncio.run(chatbot.respond(600, state, message='Quiero un pollo entero y unas papas para Calle 20 #15-30, efectivo'))
+    assert '51.000 COP' in r1.text
+    assert 'nombre' in r1.text and 'teléfono' in r1.text
+    assert 'dirección' not in r1.text.split('Para registrarlo')[-1]
+
+    # Turn 2: invalid phone -> shows Spanish validation hint and does not advance to summary.
+    r2 = asyncio.run(chatbot.respond(600, state, message='Mi teléfono es 123'))
+    assert '7 a 15 dígitos' in r2.text
+    assert 'checkout' not in state
+
+    # Turn 3: valid name + phone -> jumps straight to deterministic summary ready for "sí".
+    r3 = asyncio.run(chatbot.respond(600, state, message='Soy Brayan Pisso, 3124567890, sin salsa'))
+    assert 'TOTAL A PAGAR' in r3.text and '51.000 COP' in r3.text
+    assert 'Escribí «sí»' in r3.text
+    assert 'checkout' in state and len(state['checkout']['fields']) == 5
+
+    # Turn 4: natural text confirmation ("Sí, dale") confirms atomically in SQLite!
+    r4 = asyncio.run(chatbot.respond(600, state, message='Sí, dale'))
+    assert 'Pedido #1 confirmado' in r4.text or '#1' in r4.text
+    saved = restaurant.get_order(1)
+    assert saved['status'] == 'EN_ESPERA'
+    assert saved['payment_status'] == 'PENDIENTE'
+    assert saved['total'] == 51000
+    assert saved['customer_name'] == 'Brayan Pisso'
+    assert 'checkout' not in state and 'slots' not in state
+

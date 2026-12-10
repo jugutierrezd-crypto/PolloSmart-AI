@@ -187,6 +187,12 @@ def test_other_errors_are_not_swallowed(db):
         pass
 
 
+def test_long_text_without_any_data_is_not_shown(db):
+    rambling = '¿Cuántas ventas hubo? ¿Cuál fue la utilidad? Analicemos el negocio. ' * 8
+    result = agent(db, executor_factory=executor(lambda _t: {'output': rambling})).ask(OPEN_QUESTION)
+    assert result['answer'] == mining_assistant.CLARITY['sin_consulta'] and result['trace'] == []
+
+
 class FakeChat(BaseChatModel):
     """Chat model that asks for the same tool every time it is called."""
 
@@ -291,6 +297,38 @@ def test_the_index_is_opened_once_and_not_rebuilt_while_the_pdf_is_unchanged(tmp
     assert first.ensure_ready() is store
     monkeypatch.setattr(agentic_rag.Chroma, 'from_documents', forbidden)
     assert knowledge().search('horarios de atención', k=1)
+
+
+def test_a_failed_index_build_can_be_retried_in_the_same_process(tmp_path):
+    class SlowOnce(DeterministicEmbeddings):
+        failed = False
+
+        def embed_documents(self, texts):
+            if not self.failed:
+                self.failed = True
+                raise httpx.ReadTimeout('slow')
+            return super().embed_documents(texts)
+
+    kb = KnowledgeBase(persist_dir=tmp_path / 'index', embeddings=SlowOnce(), collection_name='test_retry')
+    with pytest.raises(httpx.ReadTimeout):
+        kb.ensure_ready()
+    assert not (kb.persist_dir / '.source.sha256').exists()
+    assert '[Página ' in kb.search('horarios de atención', k=1)
+
+
+def test_a_changed_document_replaces_the_index_without_duplicates(tmp_path):
+    def knowledge():
+        return KnowledgeBase(persist_dir=tmp_path / 'index', embeddings=DeterministicEmbeddings(),
+                             collection_name='test_reindex')
+
+    chunks = len(knowledge().ensure_ready().get()['ids'])
+    (tmp_path / 'index' / '.source.sha256').write_text('otro documento')
+    assert len(knowledge().ensure_ready().get()['ids']) == chunks
+
+
+def test_indexing_has_a_longer_timeout_than_a_question():
+    client = KnowledgeBase(timeout=35)._get_embeddings()
+    assert client.client_kwargs == {'timeout': agentic_rag.INDEX_TIMEOUT}
 
 
 def test_opening_hours_come_from_the_document_without_any_model():

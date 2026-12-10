@@ -30,6 +30,7 @@ DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 DEFAULT_ADMIN_MODEL = 'qwen2.5:7b'
 OUT_OF_SCOPE_TOKEN = 'OUT_OF_SCOPE'
 STOPPED = 'Agent stopped'  # LangChain's output when it runs out of steps or time.
+MAX_FREE_TEXT = 300  # Longer answers must come from the records.
 NO_AI_HINT = ' Las preguntas sobre ventas, gastos, cobranza o productos las sigo respondiendo.'
 OUT_OF_SCOPE_REPLY = rejection('admin')
 TOOL_GUIDE = json.loads((Path(__file__).resolve().parents[2] / 'skills' / 'admin' / 'herramientas.json')
@@ -324,6 +325,8 @@ class AdminMiningAssistant:
             }
         if reason := output.blocked_reason(answer, 'admin', prompts=(SYSTEM_PROMPT, TOOL_GUIDE)):
             return self._reject('salida_bloqueada', reason)
+        if not trace and len(answer) > MAX_FREE_TEXT:  # A small model rambling without having read anything.
+            return {'answer': CLARITY['sin_consulta'], 'trace': [], 'in_scope': True}
         if re.search(r'\d', answer):  # A figure that does not come from the records.
             answer = CLARITY['sin_cifra']
         return {'answer': answer, 'trace': trace, 'in_scope': True}

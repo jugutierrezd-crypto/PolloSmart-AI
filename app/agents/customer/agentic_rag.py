@@ -11,7 +11,6 @@ Follows the course Agentic RAG pattern:
 import asyncio
 import hashlib
 import re
-import shutil
 import threading
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -38,6 +37,7 @@ DEFAULT_EMBED_MODEL = 'nomic-embed-text'
 OUT_OF_SCOPE_TOKEN = 'OUT_OF_SCOPE'
 STOPPED = 'Agent stopped'  # LangChain's output when it runs out of steps or time.
 BOT_TIMEOUT = 35  # Seconds, unless POLLOSMART_AI_TIMEOUT says otherwise.
+INDEX_TIMEOUT = 180  # The first embedding loads the model and the whole document: slower than a question.
 
 SYSTEM_PROMPT = (
     'Eres el asistente de atención al cliente de PolloSmart (restaurante de pollo asado a domicilio).\n'
@@ -143,7 +143,7 @@ class KnowledgeBase:
     def _get_embeddings(self):
         if self._embeddings is None:
             self._embeddings = OllamaEmbeddings(model=self.embed_model, base_url=self.base_url,
-                                                client_kwargs={'timeout': self.timeout})
+                                                client_kwargs={'timeout': max(self.timeout, INDEX_TIMEOUT)})
         return self._embeddings
 
     def ensure_ready(self) -> Chroma:
@@ -182,18 +182,20 @@ class KnowledgeBase:
                 embedding_function=embeddings,
                 persist_directory=str(self.persist_dir),
             )
-        if self.persist_dir.exists():
-            shutil.rmtree(self.persist_dir)
+        # Empty the collection instead of deleting the folder: Chroma keeps its database open in this
+        # process, and removing it left every later attempt with a read-only database.
         self.persist_dir.mkdir(parents=True, exist_ok=True)
+        stamp_file.unlink(missing_ok=True)
         docs = self._load_pages()
         splitter = RecursiveCharacterTextSplitter(chunk_size=self.chunk_size, chunk_overlap=self.chunk_overlap)
         chunks = splitter.split_documents(docs)
-        store = Chroma.from_documents(
-            documents=chunks,
-            embedding=embeddings,
+        store = Chroma(
             collection_name=self.collection_name,
+            embedding_function=embeddings,
             persist_directory=str(self.persist_dir),
         )
+        store.reset_collection()
+        store.add_documents(chunks)
         stamp_file.write_text(digest, encoding='utf-8')
         return store
 

@@ -100,8 +100,31 @@ export POLLOSMART_AI_MIN_FREE_MB=0                          # el modelo ya no oc
 
 Dejá el túnel abierto mientras uses el bot o el panel. Para volver: cerralo y `sudo systemctl start ollama`.
 
+## Medido en esta VM con `qwen2.5:1.5b` (10 de diciembre de 2026, base ficticia)
+
+- Preguntas claras del panel y carta, precios y horarios del bot: menos de 1 s.
+- Pregunta abierta del panel: 48 s (lee unas 1.700 palabras cortas o «tokens» a 77 por segundo y escribe a 25). No consultó ningún dato.
+- Pregunta abierta del bot: superó los 35 s y respondió «Estoy tardando…».
+- Memoria: el modelo ocupa 1,2 GB y el de embeddings 0,4 GB; quedaron 2,9 GB disponibles.
+
+Para darle más tiempo al bot y respuestas más cortas (no se midió si alcanza):
+
+```bash
+export POLLOSMART_AI_TIMEOUT=90 POLLOSMART_AI_MAX_TOKENS=192
+```
+
+## Si la VM entera se congela
+
+El mismo día el núcleo del sistema registró tres veces CPUs trabadas entre 80 y 149 s, una de ellas sin Ollama trabajando y con memoria libre. Eso apunta a la virtualización o al equipo anfitrión más que a la memoria, aunque no está confirmado. Para ver si volvió a pasar:
+
+```bash
+journalctl -k | grep -E "soft lockup|rcu.*stall"
+```
+
+En el anfitrión revisá: que no esté suspendiendo ni en modo de ahorro de energía; que VirtualBox no muestre el ícono de la tortuga (si el anfitrión es Windows, Hyper-V y «Integridad de memoria» lo vuelven muy lento); y probá la VM con 2 o 3 CPU en vez de 4.
+
 ## Límites
 
-- No se midió el tiempo ni la memoria con Ollama real: las pruebas usan un modelo y un reloj simulados.
+- La calidad de las respuestas abiertas de `qwen2.5:1.5b` es baja; las cifras salen de las preguntas claras.
 - El modo `intelligent` (HTTP) conserva su plazo de 3 s y no pasa por el control de memoria.
 - Si el modelo ya está cargado queda menos memoria disponible y el control puede rechazar una consulta que habría entrado; bajá `POLLOSMART_AI_MIN_FREE_MB` si pasa seguido.

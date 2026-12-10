@@ -332,3 +332,11 @@ Aprobado el 2026-12-10: Fases 2 a 5, con «Registrar gasto» en Inicio, ventas p
 - El control de «una consulta a la vez» es por proceso: entre bot y panel lo resuelve `OLLAMA_NUM_PARALLEL=1`.
 
 **Cómo probar a mano:** `python -m scripts.seed_demo --db data/pollosmart-demo.sqlite3 --replace`; exportar `POLLOSMART_DB` (ruta absoluta de esa base), el hash del panel y `POLLOSMART_OLLAMA_MODEL=qwen2.5:1.5b`; `streamlit run dashboard/main.py --server.address 127.0.0.1`.
+
+### Fase 4: correcciones tras probar con el modelo real (`qwen2.5:1.5b`)
+- Si fallaba la primera indexación del PDF, el índice quedaba en «solo lectura» hasta reiniciar el bot. Ahora se vacía la colección en vez de borrar la carpeta.
+- La indexación tiene 180 s de plazo (una pregunta sigue con 35 s).
+- El panel mostraba texto largo del modelo sin haber consultado datos; ahora muestra una guía.
+- La VM se congeló tres veces ese día (una sin Ollama). No es solo memoria: ver `docs/rendimiento.md`.
+- Pendiente: repetir la prueba con el modelo real (puede congelar la VM); el bot abierto superó los 35 s; las reglas no toman dos productos en un mismo mensaje (comportamiento anterior).
+- Suite completa tras las correcciones (el equipo se apagó durante la primera corrida y se repitió): 1077 pasadas, 233 subpruebas; `pip check` sin problemas. Las correcciones no se volvieron a probar con Ollama real.

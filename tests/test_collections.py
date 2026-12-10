@@ -16,7 +16,7 @@ from dashboard.order_queries import BOGOTA
 from scripts import verify_demo
 from scripts.seed_demo import seed
 
-STEPS = ('EN_PROCESO', 'ENVIADO', 'COMPLETADO')
+STEPS = ('EN_PROCESO', 'ENVIADO')
 
 
 @pytest.fixture
@@ -79,12 +79,12 @@ def test_grouped_by_method(shop):
         'transferencia': {'orders': 2, 'due': 45000}}
 
 
-def test_delivered_unpaid_is_highlighted(shop):
+def test_sent_unpaid_is_highlighted(shop):
     path, order = shop
-    order(status='COMPLETADO')
+    order(status='EN_PROCESO')
     order(status='ENVIADO')
     report = Analytics(path).collections()
-    assert (report['delivered_orders'], report['delivered_due'], report['due']) == (1, 25000, 50000)
+    assert (report['sent_orders'], report['sent_due'], report['due']) == (1, 25000, 50000)
 
 
 def test_days_use_bogota_confirmation_date(shop):
@@ -106,7 +106,7 @@ def test_receipts_are_counted(shop):
 
 def test_collections_do_not_change_finance_report(shop):
     path, order = shop
-    order(status='COMPLETADO')
+    order(status='ENVIADO')
     today = datetime.now(BOGOTA).date()
     before = Analytics(path).report(today, today)
     Analytics(path).collections()
@@ -139,11 +139,11 @@ reports(os.environ['COLLECTIONS_DB'], finance=True)
 
 def test_statistics_page_shows_collections(shop, monkeypatch):
     path, order = shop
-    order('transferencia', status='COMPLETADO')
+    order('transferencia', status='ENVIADO')
     app = render(path, monkeypatch)
     assert not app.exception
     assert 'Cobranza pendiente' in [s.value for s in app.subheader]
-    assert any('1 pedidos ya entregados todavía no tienen el pago registrado' in w.value for w in app.warning)
+    assert any('1 pedidos ya enviados todavía no tienen el pago registrado' in w.value for w in app.warning)
     assert any(b.label == 'Descargar CSV de cobranza sin datos personales' for b in app.get('download_button'))
 
 

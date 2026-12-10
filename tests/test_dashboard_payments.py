@@ -40,9 +40,9 @@ def shop(tmp_path, monkeypatch):
         service.confirm_order(order_id)
         with transaction(path) as db:
             db.execute('UPDATE orders SET payment_method = ? WHERE id = ?', (method, order_id))
-        for step in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
-            if status in ('EN_ESPERA', 'CANCELADO') or ('EN_PROCESO', 'ENVIADO', 'COMPLETADO').index(step) > (
-                    'EN_PROCESO', 'ENVIADO', 'COMPLETADO').index(status):
+        for step in ('EN_PROCESO', 'ENVIADO'):
+            if status in ('EN_ESPERA', 'CANCELADO') or ('EN_PROCESO', 'ENVIADO').index(step) > (
+                    'EN_PROCESO', 'ENVIADO').index(status):
                 break
             service.update_status(order_id, step, actor='administrador')
         if status == 'CANCELADO':
@@ -130,12 +130,12 @@ def test_stale_form_cannot_overpay(shop):
 
 
 def test_completed_order_can_be_paid_from_history(shop):
-    order_id = shop.order(status='COMPLETADO')
+    order_id = shop.order(status='ENVIADO')
     submit(shop.open(order_id, 'Historial'))
     assert shop.service.get_order(order_id)['payment_status'] == 'PAGADO'
 
 
-@pytest.mark.parametrize('status', ['EN_PROCESO', 'ENVIADO'])
+@pytest.mark.parametrize('status', ['EN_PROCESO'])
 def test_active_orders_can_be_paid(shop, status):
     order_id = shop.order(status=status)
     submit(shop.open(order_id), amount=5000)
@@ -158,7 +158,7 @@ def test_different_method_records_mixed_payment(shop):
 
 
 def test_payment_counts_as_received_without_changing_sales(shop):
-    order_id = shop.order(status='COMPLETADO')
+    order_id = shop.order(status='ENVIADO')
     today = datetime.now(BOGOTA).date()
     before = Analytics(shop.path).report(today, today)['totals']
     submit(shop.open(order_id, 'Historial'))

@@ -8,7 +8,7 @@ from dashboard.order_queries import BOGOTA, order_page
 
 pytestmark = pytest.mark.qa
 ADMIN = 'administrador'
-HISTORY = ('COMPLETADO', 'CANCELADO')
+HISTORY = ('ENVIADO', 'CANCELADO')
 
 
 def today():
@@ -16,7 +16,7 @@ def today():
 
 
 def complete(env, order_id):
-    for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+    for status in ('EN_PROCESO', 'ENVIADO'):
         env.restaurant.update_status(order_id, status, actor=ADMIN)
 
 

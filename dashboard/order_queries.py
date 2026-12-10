@@ -6,7 +6,9 @@ from zoneinfo import ZoneInfo
 from app.database.sqlite import transaction
 
 BOGOTA = ZoneInfo('America/Bogota')
-ACTIVE_STATES = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')
+ACTIVE_STATES = ('EN_ESPERA', 'EN_PROCESO')
+# Legacy requests on already-sent orders must still reach the admin.
+ATTENTION_STATES = (*ACTIVE_STATES, 'ENVIADO')
 CONFIRMED_AT = '''(SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
                    AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL)'''
 PENDING = "r.status = 'PENDIENTE' AND r.rejected_at IS NULL"
@@ -21,7 +23,7 @@ def _fold(value):
 
 def active_order_count(path):
     with transaction(path, write=False) as db:
-        return db.execute('SELECT count(*) FROM orders WHERE status IN (?, ?, ?)', ACTIVE_STATES).fetchone()[0]
+        return db.execute('SELECT count(*) FROM orders WHERE status IN (?, ?)', ACTIVE_STATES).fetchone()[0]
 
 
 HOME_ATTENTION_LIMIT = 5
@@ -33,7 +35,7 @@ ATTENTION_MATCHES = f'''FROM orders o LEFT JOIN cancellation_requests r ON r.ord
 def attention_orders(path, now, wait_minutes, *, size=HOME_ATTENTION_LIMIT, offset=0):
     """Return the requested page and exact queue size from one read snapshot."""
     cutoff = (now.astimezone(UTC) - timedelta(minutes=wait_minutes)).strftime('%Y-%m-%d %H:%M:%S')
-    params = (*ACTIVE_STATES, cutoff)
+    params = (*ATTENTION_STATES, cutoff)
     with transaction(path, write=False) as db:
         total = db.execute(f'SELECT count(*) {ATTENTION_MATCHES}', params).fetchone()[0]
         rows = [dict(row) for row in db.execute(f'''SELECT o.id, coalesce(({PENDING}), 0) AS pending

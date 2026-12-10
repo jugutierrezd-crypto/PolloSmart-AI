@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS orders (
     total INTEGER GENERATED ALWAYS AS (max(0, subtotal + delivery_fee - discount)) STORED,
     payment_method TEXT,
     payment_status TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (payment_status IN ('PENDIENTE', 'PARCIAL', 'PAGADO', 'REEMBOLSO_PARCIAL', 'REEMBOLSADO')),
-    status TEXT NOT NULL DEFAULT 'BORRADOR' CHECK (status IN ('BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO', 'CANCELADO')),
+    status TEXT NOT NULL DEFAULT 'BORRADOR' CHECK (status IN ('BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'CANCELADO')),
     notes TEXT NOT NULL DEFAULT '',
     checkout_key TEXT,
     customer_name TEXT,

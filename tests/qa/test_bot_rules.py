@@ -175,19 +175,14 @@ def test_second_request_with_other_reason_is_rejected(env):
     assert 'otro motivo' in chat.say(f'/cancelar {order_id} Otro motivo').text
 
 
-def test_cancel_sent_order_creates_special_request(env):
+def test_sent_order_cannot_be_cancelled_from_the_bot(env):
     chat = env.chat()
     order_id = chat.order()
     advance(env, order_id, 'EN_PROCESO', 'ENVIADO')
-    assert 'gestión especial' in chat.say(f'/cancelar {order_id} No llegó').text
+    reply = chat.say(f'/cancelar {order_id} No llegó').text
+    assert reply == 'Tu pedido ya fue enviado y no se puede cancelar desde el bot. Comunicate con el restaurante.'
     assert env.restaurant.get_order(order_id)['status'] == 'ENVIADO'
-
-
-def test_completed_order_cannot_be_cancelled(env):
-    chat = env.chat()
-    order_id = chat.order()
-    advance(env, order_id, 'EN_PROCESO', 'ENVIADO', 'COMPLETADO')
-    assert chat.say(f'/cancelar {order_id} Motivo').text == 'Ese pedido no se puede cancelar directamente.'
+    assert env.restaurant.get_order(order_id)['cancellation_request'] is None
 
 
 def test_cancelling_twice_keeps_order_cancelled(env):

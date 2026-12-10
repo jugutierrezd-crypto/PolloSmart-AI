@@ -156,7 +156,7 @@ def test_reenabled_product_is_selectable_without_rewriting_historical_order(bot)
     state = {}
     button = preview(chatbot, state).buttons[0][1]
     assert send(chatbot, state, callback=button).text.startswith('✅ ¡Listo! Recibimos tu pedido #1.')
-    for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+    for status in ('EN_PROCESO', 'ENVIADO'):
         service.update_status(1, status, actor='administrador')
     saved = service.get_order(1), service.history(1)
     product_id = saved[0]['items'][0]['product_id']
@@ -241,10 +241,10 @@ def test_cancellation_pending_special_and_completed(bot):
     send(chatbot, state, callback=preview(chatbot, state).buttons[0][1])
     service.update_status(2, 'EN_PROCESO', actor='administrador')
     service.update_status(2, 'ENVIADO', actor='administrador')
-    assert 'gestión especial' in send(chatbot, state, '/cancelar 2 Motivo').text
-    assert service.get_order(2)['status'] == 'ENVIADO'
-    service.update_status(2, 'COMPLETADO', actor='administrador')
-    assert send(chatbot, state, '/cancelar 2 Motivo').text == 'Ese pedido no se puede cancelar directamente.'
+    sent = 'Tu pedido ya fue enviado y no se puede cancelar desde el bot. Comunicate con el restaurante.'
+    before = service.path.read_bytes()
+    assert send(chatbot, state, '/cancelar 2 Motivo').text == sent
+    assert service.get_order(2)['status'] == 'ENVIADO' and service.path.read_bytes() == before
 
 
 def test_out_of_scope_and_provider_cannot_mutate(bot):

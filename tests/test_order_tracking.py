@@ -11,7 +11,7 @@ from app.services.restaurant import Restaurant
 from app.telegram_bot.conversations import CustomerConversation
 from app.telegram_bot.messages import STATUS_DETAILS
 
-FLOW = ('EN_PROCESO', 'ENVIADO', 'COMPLETADO')
+FLOW = ('EN_PROCESO', 'ENVIADO')
 
 
 class Chat:
@@ -54,7 +54,7 @@ def outbox(path):
 
 
 def test_status_messages_are_distinct_for_every_state():
-    assert set(STATUS_DETAILS) == {'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO', 'CANCELADO'}
+    assert set(STATUS_DETAILS) == {'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'CANCELADO'}
     assert len(set(STATUS_DETAILS.values())) == len(STATUS_DETAILS)
 
 
@@ -118,7 +118,7 @@ def test_tracking_prefers_order_in_progress_over_finished(env):
     chat = chat()
     active, _ = chat.order()
     finished, _ = chat.order('1 pollo entero')
-    advance(restaurant, finished, 'COMPLETADO')
+    advance(restaurant, finished, 'ENVIADO')
     assert chat.say('como va mi pedido').text.startswith(f'Pedido #{active} ·')
 
 
@@ -126,8 +126,8 @@ def test_tracking_falls_back_to_latest_finished_order(env):
     _, restaurant, chat = env
     chat = chat()
     order_id, _ = chat.order()
-    advance(restaurant, order_id, 'COMPLETADO')
-    assert chat.say('estado').text.startswith(f'Pedido #{order_id} · ✅ Entregado')
+    advance(restaurant, order_id, 'ENVIADO')
+    assert chat.say('estado').text.startswith(f'Pedido #{order_id} · 🛵 Enviado')
 
 
 def test_several_orders_in_progress_offer_buttons(env):
@@ -195,7 +195,7 @@ def test_repeated_transition_does_not_duplicate_notice(env):
     restaurant.update_status(order_id, 'EN_PROCESO', actor='administrador')
     with pytest.raises(ValueError):
         restaurant.update_status(order_id, 'EN_PROCESO', actor='administrador')
-    advance_rest = ('ENVIADO', 'COMPLETADO')
+    advance_rest = ('ENVIADO',)
     for status in advance_rest:
         restaurant.update_status(order_id, status, actor='administrador')
     assert [key for (key,) in outbox(path)] == [f'order:{order_id}:{s}' for s in FLOW]

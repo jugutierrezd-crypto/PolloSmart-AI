@@ -15,9 +15,9 @@ from app.telegram_bot.messages import STATUS, status_label
 from dashboard.views.orders import NEXT_ACTIONS, STATES, history_state, state_label
 
 ROOT = Path(__file__).resolve().parents[1]
-CODES = ('BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO', 'CANCELADO')
+CODES = ('BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'CANCELADO')
 EXPECTED = {'BORRADOR': 'Sin confirmar', 'EN_ESPERA': 'En espera', 'EN_PROCESO': 'En preparación',
-            'ENVIADO': 'En camino', 'COMPLETADO': 'Entregado', 'CANCELADO': 'Cancelado'}
+            'ENVIADO': 'Enviado', 'CANCELADO': 'Cancelado'}
 
 
 def test_shared_names_are_the_agreed_ones():
@@ -41,13 +41,12 @@ def test_unknown_code_is_shown_as_is():
 
 
 def test_panel_actions_use_the_next_state_name():
-    assert NEXT_ACTIONS == {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar en camino',
-                            'ENVIADO': 'Marcar como entregado'}
+    assert NEXT_ACTIONS == {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar como enviado'}
 
 
 def test_no_old_panel_names_left_in_user_facing_code():
     sources = [*(ROOT / 'dashboard').rglob('*.py'), *(ROOT / 'app').rglob('*.py')]
-    old = re.compile(r"'(En proceso|Enviado|Completado|Borrador)'|Marcar como enviado|Completar pedido")
+    old = re.compile(r"'(En proceso|Completado|Borrador)'|Completar pedido|[Ee]ntregad|[Ee]n camino")
     offenders = [f'{path.relative_to(ROOT)}' for path in sources if old.search(path.read_text())]
     assert offenders == []
 
@@ -72,7 +71,7 @@ def test_bot_status_and_panel_history_use_same_words(tmp_path, monkeypatch):
     tap(next(d for _, d in summary.buttons if d.startswith('confirm:')))
     for status in ('EN_PROCESO', 'ENVIADO'):
         restaurant.update_status(1, status, actor='administrador')
-    assert '🛵 En camino' in say('/estado 1').text
+    assert '🛵 Enviado' in say('/estado 1').text
 
     monkeypatch.setenv('NAMES_DB', str(path))
     app = AppTest.from_string('''
@@ -81,25 +80,25 @@ from time import monotonic
 from dashboard.ui import alert_settings
 from dashboard.views.orders import orders, preserve_order_filters
 alert_settings()
-preserve_order_filters('Pedidos')
-orders(os.environ['NAMES_DB'], 'Pedidos', expiry=monotonic() + 3600)
+preserve_order_filters('Historial')
+orders(os.environ['NAMES_DB'], 'Historial', expiry=monotonic() + 3600)
 ''', default_timeout=30).run()
     next(b for b in app.button if b.key == 'open-1').click().run()
     assert not app.exception
-    assert app.subheader[0].value == 'Pedido #1 · En camino'
+    assert app.subheader[0].value == 'Pedido #1 · Enviado'
     timeline = [t.value for t in app.text]
     assert any('En espera → En preparación' in t for t in timeline)
-    assert any('En preparación → En camino' in t for t in timeline)
-    assert any(b.label == 'Marcar como entregado' for b in app.button)
+    assert any('En preparación → Enviado' in t for t in timeline)
+    assert not any(b.label.startswith('Marcar como') for b in app.button)
 
 
 def test_panel_texts_name_the_state_as_customers_see_it():
-    """«Ventas completadas» is the finance term; texts about the order state say «entregado(s)» and «en camino»."""
+    """«Ventas completadas» is the finance term; texts about the order state say «enviado(s)»."""
     sources = [*(ROOT / 'dashboard').rglob('*.py'), ROOT / 'app' / 'services' / 'analytics.py']
     old = re.compile(r'pedidos? completados?|enviado o completado|[Ll]os completados|fecha de finalización')
     assert [str(p.relative_to(ROOT)) for p in sources if old.search(p.read_text())] == []
 
 
-def test_finance_guidance_explains_sales_are_delivered_orders():
+def test_finance_guidance_explains_sales_are_sent_orders():
     from app.services.analytics import _GUIDANCE
-    assert _GUIDANCE[0].startswith('Ventas: pedidos entregados por fecha de entrega')
+    assert _GUIDANCE[0].startswith('Ventas: pedidos enviados por fecha de envío')

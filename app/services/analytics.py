@@ -13,7 +13,7 @@ _METRICS = ('completed_orders', 'completed_sales', 'product_cost', 'chicken_quar
             'payments_received', 'cancellation_costs', 'refunds', 'operating_expenses')
 _ORDER_HEADER = ('created_date', 'status', 'subtotal', 'delivery_fee', 'discount', 'total')
 _GUIDANCE = (
-    'Ventas: pedidos entregados por fecha de entrega; si falta el historial, se usa la fecha de creación.',
+    'Ventas: pedidos enviados por fecha de envío; si falta el historial, se usa la fecha de creación.',
     'Los estados son los actuales de los pedidos creados en el período; no son una reconstrucción histórica.',
     'Los cobros recibidos se agrupan por fecha de pago; los costos de cancelación y reembolsos, '
     'por fecha de cancelación; los gastos, por su fecha registrada. No equivalen a ventas.',
@@ -96,7 +96,7 @@ class Analytics:
         with transaction(self.path, write=False) as db:
             for row in db.execute('''SELECT o.id, o.status, o.created_at, o.subtotal, o.total,
                        (SELECT max(h.changed_at) FROM order_history h
-                        WHERE h.order_id = o.id AND h.new_status = 'COMPLETADO') AS completed_at,
+                        WHERE h.order_id = o.id AND h.new_status = 'ENVIADO') AS completed_at,
                        (SELECT min(h.changed_at) FROM order_history h
                         WHERE h.order_id = o.id AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL) AS confirmed_at,
                        EXISTS (SELECT 1 FROM order_history h WHERE h.order_id = o.id
@@ -108,7 +108,7 @@ class Analytics:
                 placed = _local(row['confirmed_at']) if row['confirmed_at'] else created
                 if row['status'] != 'BORRADOR' and not row['was_discarded'] and _includes(placed.date().isoformat(), start, end):
                     demand_by_hour[placed.hour] = demand_by_hour.get(placed.hour, 0) + 1
-                if row['status'] != 'COMPLETADO':
+                if row['status'] != 'ENVIADO':
                     continue
                 completed = _local(row['completed_at']) if row['completed_at'] is not None else created
                 day = completed.date().isoformat()
@@ -123,7 +123,7 @@ class Analytics:
             item_totals = {}
             for row in db.execute('''SELECT i.order_id, i.product_id, i.quantity, i.unit_price,
                                       i.unit_cost, i.chicken_quarters FROM order_items i
-                                      JOIN orders o ON o.id = i.order_id WHERE o.status = 'COMPLETADO' '''):
+                                      JOIN orders o ON o.id = i.order_id WHERE o.status = 'ENVIADO' '''):
                 order_id = row['order_id']
                 if order_id not in sales:
                     continue
@@ -172,7 +172,7 @@ class Analytics:
         missing). It does not change any sales or profit figure.
         """
         start, end = _period(start_date, end_date)
-        result = dict(due=0, orders=0, delivered_due=0, delivered_orders=0, with_receipt=0, by_method={}, by_day={})
+        result = dict(due=0, orders=0, sent_due=0, sent_orders=0, with_receipt=0, by_method={}, by_day={})
         with transaction(self.path, write=False) as db:
             for row in db.execute('''SELECT o.status, o.total, o.payment_method, o.created_at,
                        (SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
@@ -188,8 +188,8 @@ class Analytics:
                     continue
                 method = row['payment_method'] or 'sin método'
                 _increment(result, due=due, orders=1, with_receipt=row['has_receipt'])
-                if row['status'] == 'COMPLETADO':
-                    _increment(result, delivered_due=due, delivered_orders=1)
+                if row['status'] == 'ENVIADO':
+                    _increment(result, sent_due=due, sent_orders=1)
                 _increment(result['by_method'].setdefault(method, {}), orders=1, due=due)
                 _increment(result['by_day'].setdefault((day, method), {}), orders=1, due=due)
         result['by_method'] = dict(sorted(result['by_method'].items()))

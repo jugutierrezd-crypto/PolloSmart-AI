@@ -30,7 +30,7 @@ PAYMENT_METHODS = {
 PROMPTS['payment'] = '💳 ¿Cómo querés pagar?\n' + '\n'.join(PAYMENT_METHODS.values()) + f'\n\n{PAYMENT_NOTE}'
 TRANSFER_GENERIC = 'El restaurante te va a enviar los datos para transferir.'
 RECEIPT_HINT = 'Cuando transfieras, mandá el comprobante por este chat (foto o PDF).'
-ICONS = {'BORRADOR': '📝', 'EN_ESPERA': '⏳', 'EN_PROCESO': '👨‍🍳', 'ENVIADO': '🛵', 'COMPLETADO': '✅', 'CANCELADO': '❌'}
+ICONS = {'BORRADOR': '📝', 'EN_ESPERA': '⏳', 'EN_PROCESO': '👨‍🍳', 'ENVIADO': '🛵', 'CANCELADO': '❌'}
 STATUS = {code: f'{ICONS[code]} {name}' for code, name in STATE_NAMES.items()}
 
 
@@ -77,8 +77,7 @@ STATUS_DETAILS = {
     'BORRADOR': 'Todavía no lo confirmaste. Abrí /carrito para finalizarlo.',
     'EN_ESPERA': 'Recibimos tu pedido. El restaurante lo va a aceptar en breve.',
     'EN_PROCESO': 'El restaurante aceptó tu pedido y lo está preparando.',
-    'ENVIADO': 'Tu pedido salió y va camino a tu dirección.',
-    'COMPLETADO': 'Tu pedido fue entregado. ¡Gracias por elegirnos!',
+    'ENVIADO': 'Tu pedido fue enviado y va hacia tu dirección. ¡Gracias por elegirnos!',
     'CANCELADO': 'Este pedido fue cancelado.',
 }
 PAYMENT_STATUS = {'PENDIENTE': 'pendiente', 'PARCIAL': 'recibido en parte', 'PAGADO': 'recibido',

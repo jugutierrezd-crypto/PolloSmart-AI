@@ -27,10 +27,10 @@ def create_order(restaurant, *, status='EN_ESPERA', pending=False):
     draft = customer.item(OWNER, order_id, customer.products()[0]['id'], 1, 'add')
     customer.confirm(OWNER, order_id, f'{order_id:032x}', draft,
                      ('Cliente Sintético', '3005550123', 'Calle sintética 1', '', 'efectivo'))
-    for step in ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+    for step in ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO'):
         if step != 'EN_ESPERA':
             restaurant.update_status(order_id, step, actor='administrador')
-        if pending and step == ('ENVIADO' if status == 'ENVIADO' else 'EN_PROCESO'):
+        if pending and step == 'EN_PROCESO':  # A request made while preparing can outlive the send.
             customer.cancel(OWNER, order_id, REQUEST)
         if step == status:
             return order_id
@@ -127,27 +127,18 @@ def test_waiting_order_starts_preparation(restaurant):
                                       '👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.')
     assert app.subheader[0].value == f'Pedido #{order_id} · En preparación'
     button(app, 'Volver al listado').click().run()
-    assert app.button(key=f'open-{order_id}').label == f'Marcar en camino · #{order_id}'
+    assert app.button(key=f'open-{order_id}').label == f'Marcar como enviado · #{order_id}'
 
 
-def test_preparing_order_moves_to_sent_lane(restaurant):
-    app, order_id = submit_transition(restaurant, 'EN_PROCESO', 'ENVIADO', 'Marcar en camino',
-                                      '🛵 ¡Tu pedido está en camino!')
-    button(app, 'Volver al listado').click().run()
-    waiting, preparing, sent = app.columns[-3:]
-    assert not waiting.button and not preparing.button
-    assert [element.label for element in sent.button] == [f'Marcar como entregado · #{order_id}']
-
-
-def test_sent_order_completion_moves_to_history(restaurant):
-    app, order_id = submit_transition(restaurant, 'ENVIADO', 'COMPLETADO', 'Marcar como entregado',
-                                      '✅ Pedido entregado. ¡Gracias por elegir PolloSmart!')
+def test_preparing_order_is_sent_and_moves_to_history(restaurant):
+    app, order_id = submit_transition(restaurant, 'EN_PROCESO', 'ENVIADO', 'Marcar como enviado',
+                                      '🛵 ¡Tu pedido fue enviado! Ya va hacia tu dirección. ¡Gracias por elegir PolloSmart!')
     assert f'open-{order_id}' not in [element.key for element in app.button]
     app.radio(key='navigation').set_value('Historial').run()
     assert not app.exception and not app.error
     assert app.button(key=f'open-{order_id}').label == f'Ver detalle · #{order_id}'
     open_order(app, order_id)
-    assert app.subheader[0].value == f'Pedido #{order_id} · Entregado'
+    assert app.subheader[0].value == f'Pedido #{order_id} · Enviado'
 
 
 def test_pending_cancellation_approval(restaurant):
@@ -188,7 +179,7 @@ def reject_pending(restaurant, status):
         assert str(exc.value) == 'Cancellation not authorized; sent orders require separate handling'
         assert snapshot(restaurant, order_id) == unchanged
     assert [item.value for item in app.info] == [
-        'No se puede cancelar un pedido en camino o entregado desde este panel. Es posible rechazar su solicitud.']
+        'No se puede cancelar un pedido enviado desde este panel. Es posible rechazar su solicitud.']
     submit_cancel(app, 'Rechazar solicitud')
     assert not app.error
     assert [item.value for item in app.success] == ['Operación registrada.']
@@ -205,8 +196,8 @@ def reject_pending(restaurant, status):
     assert f'open-{order_id}' not in [element.key for element in app.button]
 
 
-def test_completed_order_request_can_be_rejected(restaurant):
-    reject_pending(restaurant, 'COMPLETADO')
+def test_sent_order_request_can_be_rejected(restaurant):
+    reject_pending(restaurant, 'ENVIADO')
 
 
 def test_sent_order_request_is_reject_only(restaurant):

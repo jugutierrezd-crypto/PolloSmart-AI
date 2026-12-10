@@ -202,7 +202,9 @@ class CustomerOrders:
             if status in ('BORRADOR', 'EN_ESPERA'):
                 record_cancellation(db, order, reason, 'cliente')
                 return 'Pedido cancelado.' if status == 'EN_ESPERA' else 'Borrador descartado.'
-            if status in ('EN_PROCESO', 'ENVIADO'):
+            if status == 'ENVIADO':
+                raise ValueError('Tu pedido ya fue enviado y no se puede cancelar desde el bot. Comunicate con el restaurante.')
+            if status == 'EN_PROCESO':
                 existing = db.execute('SELECT reason, rejected_at FROM cancellation_requests WHERE order_id = ?',
                                       (order_id,)).fetchone()
                 if existing and existing['rejected_at'] is not None:
@@ -212,6 +214,5 @@ class CustomerOrders:
                 if not existing:
                     db.execute('''INSERT INTO cancellation_requests (order_id, customer_id, reason)
                                   VALUES (?, ?, ?)''', (order_id, order['customer_id'], reason))
-                return ('Solicitud registrada. El restaurante debe aprobarla.' if status == 'EN_PROCESO'
-                        else 'Solicitud registrada para gestión especial del restaurante. El pedido sigue enviado.')
+                return 'Solicitud registrada. El restaurante debe aprobarla.'
             raise ValueError('Ese pedido no se puede cancelar directamente.')

@@ -14,7 +14,7 @@ El bot funciona por reglas, sin proveedor de IA. Hay un modo inteligente opciona
 |---|---|---|
 | Bot de Telegram | Carta por categorías, carrito, datos de entrega, resumen con total, elección de pago, confirmación, seguimiento y cancelaciones. | `app/telegram_bot/`, `app/tools/`, `app/services/customer_orders.py` |
 | Panel web | Inicio con alertas, tablero de pedidos, historial, productos (con agotados), estadísticas, finanzas, gastos y CSV. Acceso con contraseña. | `dashboard/` |
-| SQLite | Catálogo, clientes, pedidos, historial de estados, pagos, cancelaciones, gastos y cola de avisos de Telegram. Esquema versionado (v4). | `app/database/` |
+| SQLite | Catálogo, clientes, pedidos, historial de estados, pagos, cancelaciones, gastos y cola de avisos de Telegram. Esquema versionado (v5). | `app/database/` |
 | Servicios | Reglas de negocio compartidas: pedidos, catálogo, finanzas y avisos. | `app/services/` |
 
 ## Instalación
@@ -51,7 +51,7 @@ No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pon
 ```bash
 source .venv/bin/activate
 export POLLOSMART_DB="$PWD/data/pollosmart-telegram-test.sqlite3"
-python -m app.database.sqlite        # crea o actualiza a v4; también acepta --db RUTA
+python -m app.database.sqlite        # crea o actualiza a v5; también acepta --db RUTA
 ```
 
 Si la base es v1, v2 o v3, la actualización guarda antes una copia privada `*.bak`. Protegela: contiene los mismos datos personales. Detené bot y panel antes de actualizar.
@@ -113,7 +113,7 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 3. **Pago:** «Efectivo: pagás al recibir» o «Transferencia: te damos los datos y enviás el comprobante».
 4. **Resumen:** productos, subtotal, domicilio, descuento, **TOTAL A PAGAR**, dirección y método. Botones Confirmar / Cambiar / Cancelar.
 5. **Confirmación:** el pedido queda **En espera** y **sin pagar**: «el pago se confirma cuando el restaurante lo reciba». Confirmar dos veces no duplica el pedido. Con transferencia, el cliente manda el **comprobante** (foto o PDF) por el mismo chat: se asocia a su pedido pendiente (o al número que escriba en el texto) y se copia al chat del restaurante. Solo se guarda la referencia de Telegram, nunca la imagen.
-6. **Seguimiento:** mensaje propio por estado (En espera, En preparación, En camino, Entregado, Cancelado), con el estado del pago y botón Actualizar. También responde en medio de la compra, sin perder los datos. Los avisos automáticos llegan una vez por cambio de estado.
+6. **Seguimiento:** mensaje propio por estado (En espera, En preparación, Enviado, Cancelado), con el estado del pago y botón Actualizar. También responde en medio de la compra, sin perder los datos. Los avisos automáticos llegan una vez por cambio de estado.
 
 ## Uso del panel
 
@@ -121,22 +121,21 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 |---|---|
 | Inicio | Ventas y utilidad de hoy, pedidos activos, alerta de **pedidos nuevos** y cola de **pedidos que requieren atención** (demorados o con solicitud de cancelación). Se actualiza cada 20 s. |
 | Pedidos | Tablero por estado con acciones de estado, cancelación y solicitudes. Cada tarjeta distingue **método elegido** de **pago recibido**; el detalle tiene **Registrar pago recibido** (total o parcial, sin superar el saldo). |
-| Historial | Pedidos entregados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. En el detalle se puede registrar el pago de un pedido entregado. |
+| Historial | Pedidos enviados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. En el detalle se puede registrar el pago de un pedido enviado. |
 | Productos | Alta y edición de productos; botón **Marcar agotado / Volver a ofrecer**. Los cambios aplican a pedidos futuros. |
 | Estadísticas | Ventas, rentabilidad, productos y cancelaciones por período, comparación con el período anterior, registro de gastos y CSV sin datos personales. |
 | Asistente IA | Vista de lo que se podrá preguntar; todavía no está conectado. |
 
 ## Estados y cancelaciones
 
-`BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO → COMPLETADO`. El bot y el panel muestran los mismos nombres (definidos en `app/order_states.py`): Sin confirmar, En espera, En preparación, En camino, Entregado y Cancelado. El cliente solo llega a `EN_ESPERA` al confirmar; los demás cambios son del administrador. Los borradores no son ventas.
+`BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO`. «Enviado» es el último estado: el bot avisa al cliente cuando el pedido se envía y ahí termina el seguimiento. El bot y el panel muestran los mismos nombres (definidos en `app/order_states.py`): Sin confirmar, En espera, En preparación, Enviado y Cancelado. El cliente solo llega a `EN_ESPERA` al confirmar; los demás cambios son del administrador. Los borradores no son ventas.
 
 | Estado | Acción del cliente |
 |---|---|
 | `BORRADOR` | Descartar. Se conserva el registro de cancelación, sin valor de venta. |
 | `EN_ESPERA` | El titular puede cancelar; no se devuelve dinero automáticamente. |
 | `EN_PROCESO` | Guardar una solicitud pendiente. Solo una por pedido; repetir el motivo no duplica la solicitud. |
-| `ENVIADO` | Guardar una solicitud para gestión especial, sin cambiar el estado. |
-| `COMPLETADO` | No se cancela directamente. |
+| `ENVIADO` | No se cancela desde el bot: el cliente debe comunicarse con el restaurante. Una solicitud que ya existía sigue visible para el administrador, que solo puede rechazarla. |
 
 El panel exige confirmar y escribir un motivo antes de cancelar; los pedidos enviados no se cancelan desde el panel. El valor de un pedido cancelado no se cuenta como pérdida: solo los costos incurridos y los reembolsos registrados. Cada cambio de estado y su aviso se guardan en la misma transacción; la cola de avisos reintenta y respeta el orden por pedido (si Telegram acepta un mensaje y se pierde la respuesta, un reintento podría repetirlo: la API no ofrece clave de idempotencia).
 
@@ -144,12 +143,12 @@ El panel exige confirmar y escribir un motivo antes de cancelar; los pedidos env
 
 | Indicador | Fórmula y fecha |
 |---|---|
-| Ventas | Suma del total de pedidos entregados (estado `COMPLETADO`), por fecha de entrega en Bogotá. Sin historial de entrega se usa la creación y se indica en la metodología. No incluye borradores ni cancelados. |
+| Ventas | Suma del total de pedidos enviados (estado `ENVIADO`), por fecha de envío en Bogotá. Sin historial de envío se usa la creación y se indica en la metodología. No incluye borradores ni cancelados. |
 | Pagos recibidos | Suma de pagos `RECIBIDO` por fecha de pago. No equivale a ventas ni descuenta reembolsos. |
 | Cobranza pendiente | Por pedido confirmado y no cancelado con pago pendiente o parcial: total − pagos `RECIBIDO`. Se agrupa por método elegido y por fecha de confirmación en Bogotá. No cambia ventas ni utilidades; el CSV no lleva IDs ni datos personales. |
 | Costos y pollos | Costo = suma de cantidad × costo de la línea histórica. Pollos equivalentes = suma de cuartos históricos de cada línea ÷ 4. |
 | Utilidades | Bruta = ventas − costos directos. Neta estimada = bruta − gastos registrados − costos de cancelación incurridos. Margen neto = neta ÷ ventas; no aplica si ventas es cero. |
-| Promedio y productos | Promedio = ventas ÷ pedidos entregados. Productos más vendidos se ordena por unidades de las líneas entregadas. |
+| Promedio y productos | Promedio = ventas ÷ pedidos enviados. Productos más vendidos se ordena por unidades de las líneas enviadas. |
 | Tasa de cancelación | Pedidos hoy cancelados ÷ pedidos no descartados creados en el período. Valor y costos efectivos se agrupan por fecha de cancelación y se muestran por separado. |
 | Horas de demanda | Cantidad de pedidos según hora de confirmación en Bogotá; sin evento histórico se usa la creación. |
 

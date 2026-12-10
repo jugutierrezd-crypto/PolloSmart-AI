@@ -108,10 +108,10 @@ def test_panel_rejection_reaches_bot_and_queue(env):
 
 def test_bot_total_matches_panel_sales(env):
     order_id = env.chat().order()                     # 2 pollos + domicilio = 83.000
-    for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+    for status in ('EN_PROCESO', 'ENVIADO'):
         env.restaurant.update_status(order_id, status, actor=ADMIN)
     assert Analytics(env.path).report(today(), today())['totals']['completed_sales'] == 83000
-    assert '✅ Entregado' in env.chat().say(f'/estado {order_id}').text
+    assert '🛵 Enviado' in env.chat().say(f'/estado {order_id}').text
 
 
 def test_discarded_draft_stays_out_of_panel(env):

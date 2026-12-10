@@ -129,7 +129,7 @@ def test_no_telegram_notice_left_to_send(demo):
 
 def test_covers_states_methods_payments_and_cancellations(demo):
     path, summary = demo
-    assert set(summary['states']) == {'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO', 'CANCELADO'}
+    assert set(summary['states']) == {'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'CANCELADO'}
     assert {m for (m,) in rows(path, "SELECT DISTINCT payment_method FROM orders WHERE status <> 'BORRADOR'")} == {
         'efectivo', 'transferencia'}
     statuses = {s for (s,) in rows(path, 'SELECT DISTINCT payment_status FROM orders')}

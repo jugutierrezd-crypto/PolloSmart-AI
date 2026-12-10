@@ -7,8 +7,7 @@ STATE_NAMES = {
     'BORRADOR': 'Sin confirmar',
     'EN_ESPERA': 'En espera',
     'EN_PROCESO': 'En preparación',
-    'ENVIADO': 'En camino',
-    'COMPLETADO': 'Entregado',
+    'ENVIADO': 'Enviado',
     'CANCELADO': 'Cancelado',
 }
 

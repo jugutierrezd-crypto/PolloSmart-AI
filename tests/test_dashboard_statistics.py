@@ -201,7 +201,7 @@ def test_product_fallback_bins_straddle_bogota_midnight_and_reject_reversed_rang
     previous = order('previous', quantity=2, created='2026-05-18 04:59:59', completed='2026-05-19 12:00:00')
     current = order('current', quantity=3, created='2026-05-18 05:00:00', completed='2026-05-19 12:00:00')
     with transaction(path) as db:
-        db.execute("DELETE FROM order_history WHERE new_status = 'COMPLETADO' AND order_id IN (?, ?)",
+        db.execute("DELETE FROM order_history WHERE new_status = 'ENVIADO' AND order_id IN (?, ?)",
                    (previous, current))
     before = snapshot(path)
     app = render(path, 'reports(path, finance=True)')

@@ -15,7 +15,7 @@ PAGE, EDITABLE = 8, 12  # Products per page; cart lines with edit buttons.
 MENU, CART, HOME = ('🍗 Ver carta', 'menu:0'), ('🛒 Mi carrito', 'cart:0'), ('🏠 Inicio', 'home:0')
 STOP = ('❌ Cancelar compra', 'stop:0')
 STOP_WORDS = ('cancelar', 'cancelar compra', 'salir', 'volver', 'inicio')
-ACTIVE = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')
+ACTIVE = ('EN_ESPERA', 'EN_PROCESO')
 # «¿Cómo va mi pedido?», «dónde está el pedido 12», «seguimiento»: punctuation and accents already removed.
 TRACK = re.compile(r'(?:(?:(?:como va|como anda|donde esta|que pasa con|que paso con|cuando llega|ya viene|'
                    r'seguimiento de|seguir|rastrear|estado de)\s+)?(?:mi|el)\s+pedido(?:\s+([0-9]{1,19}))?'

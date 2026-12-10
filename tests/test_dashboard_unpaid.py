@@ -10,7 +10,7 @@ from app.services.restaurant import Restaurant
 from dashboard.order_queries import ACTIVE_STATES, BOGOTA, order_page
 from dashboard.views.orders import _listing_card_data, payment_line
 
-ALL = (*ACTIVE_STATES, 'COMPLETADO', 'CANCELADO', 'BORRADOR')
+ALL = (*ACTIVE_STATES, 'ENVIADO', 'CANCELADO', 'BORRADOR')
 SCRIPT = '''
 import os
 from time import monotonic
@@ -46,7 +46,7 @@ def shop(tmp_path):
         if status == 'CANCELADO':
             service.cancel_order(order_id, 'Motivo ficticio', 'administrador', refunded=paid)
         elif status != 'EN_ESPERA':
-            for step in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO')[:('EN_PROCESO', 'ENVIADO', 'COMPLETADO').index(status) + 1]:
+            for step in ('EN_PROCESO', 'ENVIADO')[:('EN_PROCESO', 'ENVIADO').index(status) + 1]:
                 service.update_status(order_id, step, actor='administrador')
         return order_id
 
@@ -62,8 +62,8 @@ def unpaid_ids(path, **options):
 def test_filter_keeps_pending_and_partial_only(shop):
     path, order = shop
     pending = order()
-    partial = order(paid=5000, status='COMPLETADO')
-    order(paid=20000, status='COMPLETADO')  # Fully paid.
+    partial = order(paid=5000, status='ENVIADO')
+    order(paid=20000, status='ENVIADO')  # Fully paid.
     order(status='CANCELADO')  # Nothing to collect.
     order(confirm=False)  # Draft: not an order yet.
     assert unpaid_ids(path) == sorted([pending, partial])
@@ -96,7 +96,7 @@ def test_without_filter_everything_is_listed(shop):
 @pytest.mark.parametrize('page', ['Pedidos', 'Historial'])
 def test_checkbox_filters_the_listing(shop, monkeypatch, page):
     path, order = shop
-    status = 'EN_ESPERA' if page == 'Pedidos' else 'COMPLETADO'
+    status = 'EN_ESPERA' if page == 'Pedidos' else 'ENVIADO'
     unpaid, paid = order(status=status), order(status=status, paid=20000)
     monkeypatch.setenv('UNPAID_DB', str(path))
     monkeypatch.setenv('UNPAID_PAGE', page)

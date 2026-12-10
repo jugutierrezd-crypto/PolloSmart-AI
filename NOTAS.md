@@ -131,3 +131,10 @@ Commits: `2be8663`, `7805b70`.
 - `c02e9d5` Cobranza pendiente en Estadísticas: por método, por día, entregados sin cobrar y CSV sin datos personales.
 - Suite: 654 pruebas y 143 subpruebas. PR #2 abierto.
 - Pendiente: probar con el bot real (enviar foto y PDF) y configurar el chat del restaurante.
+
+## Rama feat/estados-enviado · Bloque 1 (2026-12-09, sin commit)
+
+- «Enviado» es el último estado (`BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO`). Se eliminó `COMPLETADO` y el aviso de entrega; el nombre «En camino» pasó a «Enviado».
+- Ventas, utilidad y cobranza usan `ENVIADO` con fecha de envío (las fórmulas no cambian). `ENVIADO` salió de los estados activos; el bot ya no acepta cancelar un pedido enviado.
+- Migración v5 (`app/database/sqlite.py`): respaldo previo, los `COMPLETADO` pasan a `ENVIADO` conservando su fecha de cierre, se borran los avisos de entrega sin enviar y se reconstruye `orders` sin `COMPLETADO` en el CHECK. Solo probada en bases temporales.
+- Pruebas: `tests/test_estado_enviado.py` (5). Se actualizaron 3 pruebas de versión (4→5, «futura» 5→6) y unas 30 que usaban `COMPLETADO`. Suite: 653 pasadas, 133 subpruebas.

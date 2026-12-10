@@ -6,14 +6,14 @@ El bot funciona por reglas sin proveedor externo por defecto, e incluye un modo 
 
 > 📷 **Captura pendiente:** conversación del bot (carta → resumen → confirmación).
 > 📷 **Captura pendiente:** panel, página Inicio con alertas de pedidos.
-> 📷 **Captura pendiente:** panel, Estadísticas del mes.
+> 📷 **Captura pendiente:** panel, Asistente IA con una gráfica.
 
 ## Componentes
 
 | Componente | Qué hace | Dónde |
 |---|---|---|
 | Bot de Telegram | Carta por categorías, carrito, datos de entrega, resumen con total, elección de pago, confirmación, seguimiento y cancelaciones. | `app/telegram_bot/`, `app/tools/`, `app/services/customer_orders.py` |
-| Panel web | Inicio con alertas, tablero de pedidos, historial, productos (con agotados), estadísticas, finanzas, gastos, CSV y **Asistente IA** conversacional de minería de datos. Acceso con contraseña. | `dashboard/`, `app/agents/admin/` |
+| Panel web | Inicio con alertas, tablero de pedidos, historial, productos (con agotados), gastos, CSV y **Asistente IA** conversacional sobre ventas, finanzas, cobranza y minería de datos. La página Estadísticas se activa con `POLLOSMART_SHOW_STATISTICS`. Acceso con contraseña. | `dashboard/`, `app/agents/admin/` |
 | SQLite | Catálogo, clientes, pedidos, historial de estados, pagos, cancelaciones, gastos y cola de avisos de Telegram. Esquema versionado (v5). | `app/database/` |
 | Servicios y ML | Reglas de negocio compartidas (pedidos, catálogo, finanzas, avisos) y motor de minería de datos (`Ridge`, `PCA + K-Means`, *market basket* y anomalías). | `app/services/` |
 | Agentic RAG | Base documental PDF + índice vectorial ChromaDB + agente *tool-calling* sobre Ollama local. | `app/agents/customer/`, `docs/knowledge/` |
@@ -237,10 +237,11 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (929 pruebas y 233 subpruebas, offline):
+**Implementado y probado** (1073 pruebas y 233 subpruebas, offline):
 
 - Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), comprobantes de transferencia por el chat, confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados y modo **Agentic RAG local** (PDF + ChromaDB + Ollama + carta viva SQLite).
-- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos, CSV y **Asistente IA** conversacional de minería de datos (pronóstico Ridge, PCA + K-Means, patrones de compra y días atípicos).
+- Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, gastos, CSV, estadísticas y finanzas (ocultas por defecto) y **Asistente IA** que responde sobre esos datos (más pronóstico Ridge, PCA + K-Means, patrones de compra y días atípicos).
+- Límites para el modelo local: plazo, memoria, una consulta a la vez y respuestas sin modelo para preguntas simples (ver [rendimiento](docs/rendimiento.md)).
 - Avisos de Telegram persistentes, sin duplicar eventos, con reintentos.
 - Base de demostración FICTICIA (estándar de 1 mes y realista multimensual para ML), verificación contable independiente y evaluación reproducible (`scripts/evaluate_ml_rag.py`).
 - Guardrails de la IA: alcance exclusivo del negocio y respuestas del asistente con gráficas simples (ver «Guardrails de la IA»).

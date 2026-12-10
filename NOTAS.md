@@ -313,3 +313,22 @@ Aprobado el 2026-12-10: Fases 2 a 5, con «Registrar gasto» en Inicio, ventas p
 - Decisiones: modo sin IA (reglas) del bot sin cambios; el control de memoria estima según el modelo (con `qwen2.5:7b` pide 5.700 MB, más de lo que suele haber libre en la VM); el modelo por defecto no se cambió.
 - Pruebas: `tests/test_ai_runtime.py` (proveedor, reloj y memoria simulados).
 - Comandos para la VM: `docs/rendimiento.md` (no se ejecutó ninguno).
+
+### Fase 5: cierre
+
+| Fase | Commit | Suite completa |
+|---|---|---|
+| 0–1 Línea base e inspección | `f6f0f23` | 929 + 233 subpruebas |
+| 2 La IA usa Estadísticas | `4c24037` | 1004 + 233 |
+| 3 Estadísticas oculta | `e1e430c` | 1017 + 231 (+2 aparte) |
+| 4 Rapidez y estabilidad | `19184b7` | 1073 + 233 |
+
+**Pendiente (necesita una persona o el equipo real):**
+- Probar con Ollama real (`qwen2.5:1.5b`): respuestas abiertas, elección de herramienta, tiempos y memoria. Nada de eso se midió.
+- Correr los comandos de `docs/rendimiento.md`.
+- Probar el bot real en Telegram (aviso «estoy procesando», precios y horarios).
+- En el bot, la extracción de datos de entrega es una llamada más al modelo, fuera de los 3 pasos del agente (dentro del mismo plazo).
+- «¿Cuántos pedidos y ventas se esperan…?» responde las ventas en la primera frase y no la cantidad de pedidos (comportamiento anterior).
+- El control de «una consulta a la vez» es por proceso: entre bot y panel lo resuelve `OLLAMA_NUM_PARALLEL=1`.
+
+**Cómo probar a mano:** `python -m scripts.seed_demo --db data/pollosmart-demo.sqlite3 --replace`; exportar `POLLOSMART_DB` (ruta absoluta de esa base), el hash del panel y `POLLOSMART_OLLAMA_MODEL=qwen2.5:1.5b`; `streamlit run dashboard/main.py --server.address 127.0.0.1`.

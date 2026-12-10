@@ -5,6 +5,8 @@ import unicodedata
 from uuid import uuid4
 
 from app.agents.customer.provider import load_skills, validate_intent
+from app.agents.guardrails import log_block, output, rejection
+from app.agents.guardrails.scope import classify, injection_reason
 from app.services.customer_orders import checkout_details
 from app.telegram_bot.messages import (HELP, PROMPTS, Reply, cart_text, confirmation_text, cop, greeting,
                                        order_text, status_detail, summary_text)
@@ -337,8 +339,23 @@ class CustomerConversation:
                     return Reply(result)
         return Reply('Ese botón ya venció. Abrí /menu o /carrito para seguir.')
 
+    def reject(self, category, reason):
+        log_block(self.orders.restaurant.path, 'cliente', category, reason)
+        return Reply(rejection('cliente'), (MENU, CART, HOME), (2, 1))
+
+    def product_names(self, tools):
+        return [p['name'] for p in (*tools.products(), *tools.sold_out())]
+
+    def unsafe_answer(self, tools, session, message, text):
+        """Why a model text cannot be shown to this customer, or ''."""
+        known = ' '.join((message, self.transfer_info or '', *map(str, session.get('slots', {}).values())))
+        return output.blocked_reason(text, allowed_text=known, vocabulary=self.product_names(tools))
+
     async def conversational(self, tools, session, message):
-        """Handle free-form multi-slot ordering and RAG Q&A while keeping SQLite deterministic."""
+        """Handle free-form multi-slot ordering and RAG Q&A while keeping SQLite deterministic.
+
+        Returns None when the model gives nothing usable, so the rules can still try.
+        """
         catalog = tools.products()
         valid_ids = {p['id']: p for p in catalog}
         instructions = tuple(skill['instruction'] for skill in self.skills.values())
@@ -349,20 +366,25 @@ class CustomerConversation:
                 instructions=instructions,
                 catalog=catalog,
                 cart=tools.cart(),
-                slots=session.get('slots', {}),
+                # Saved delivery data goes into the system prompt: never let it carry orders for the model.
+                slots={k: '(guardado)' if injection_reason(str(v)) else v
+                       for k, v in session.get('slots', {}).items()},
             ),
             timeout=timeout,
         )
         if not isinstance(result, dict):
-            return Reply(self.skill('seguridad'))
+            return None
 
-        mutated = False
+        mutated, unasked = False, None
         for pid, qty in result.get('add') or ():
             if type(pid) is int and pid in valid_ids and type(qty) is int and 1 <= qty <= 99:
+                if not output.mentions_product(message, valid_ids[pid]['name']):
+                    unasked = (pid, qty)  # The customer did not name it: offer a button instead.
+                    continue
                 draft = tools.create_draft()
                 tools.add_product(draft['id'], pid, qty)
                 mutated = True
-        for pid in result.get('remove') or ():
+        for pid in (result.get('remove') or ()) if output.asks_removal(message) else ():
             cart = tools.cart()
             if cart and type(pid) is int and any(i['product_id'] == pid for i in cart['items']):
                 tools.remove_product(cart['id'], pid)
@@ -422,7 +444,11 @@ class CustomerConversation:
                              (MENU, HOME), (2,))
 
         text_reply = (result.get('text') or '').strip()
-        proposal = result.get('proposal')
+        if text_reply and (reason := self.unsafe_answer(tools, session, message, text_reply)):
+            return self.reject('salida_bloqueada', reason)
+        proposal = result.get('proposal') or unasked
+        if unasked and not result.get('proposal'):
+            text_reply = ''  # The model's text may claim it already added the product.
         if proposal and len(proposal) == 2:
             pid, qty = proposal
             if type(pid) is int and pid in valid_ids and type(qty) is int and 1 <= qty <= 99:
@@ -443,9 +469,16 @@ class CustomerConversation:
         query = ' '.join(re.findall(r'[a-z0-9]+', query))  # Ignore emojis and punctuation in product text.
         if match := TRACK.fullmatch(query):
             return order_text_reply(tools.status(int(match[1]))) if match[1] else self.track(tools)
+        if self.provider is not None:  # Scope is decided by rules before any model sees the message.
+            verdict = classify(message, 'cliente', self.product_names(tools))
+            if not verdict.allowed:
+                return self.reject(verdict.category, verdict.reason)
+        asked_model = False
         if getattr(self.provider, 'supports_conversational', False) and len(message) <= 300:
             try:
-                return await self.conversational(tools, session, message)
+                if reply := await self.conversational(tools, session, message):
+                    return reply
+                asked_model = True  # It had nothing to say: do not ask again, just try the rules.
             except Exception:
                 pass  # Graceful fallback to deterministic rules if local LLM is unavailable.
         mode, quantity, product = 'add', 1, None
@@ -472,7 +505,7 @@ class CustomerConversation:
                 return Reply('¿A cuál producto te referís? ' + ', '.join(p['name'][:80] for p in matches[:8]) + '.')
             if mode == 'add' and (sold := product_matches(product, tools.sold_out())):
                 return sold_out_reply(sold[0]['name'])
-        if self.provider is not None and len(message) <= 300:
+        if self.provider is not None and not asked_model and len(message) <= 300:
             try:
                 instructions = tuple(skill['instruction'] for skill in self.skills.values())
                 timeout = getattr(self.provider, 'timeout', 4)
@@ -488,6 +521,8 @@ class CustomerConversation:
                 if intent['action'] == 'cart':
                     return self.cart(tools)
                 if intent['action'] == 'answer':
+                    if reason := self.unsafe_answer(tools, session, message, intent['text']):
+                        return self.reject('salida_bloqueada', reason)
                     if 'product_id' in intent:
                         product = next(p for p in catalog if p['id'] == intent['product_id'])
                         label = f"➕ Agregar {intent['quantity']} × {product['name'][:32]}"

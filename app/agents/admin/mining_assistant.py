@@ -10,6 +10,7 @@ Uses LangChain tool-calling over local Ollama (`ChatOllama` + `create_tool_calli
 import json
 import os
 import re
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -18,6 +19,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
 
+from app.agents.guardrails import anchor, log_block, output, rejection
+from app.agents.guardrails.scope import classify
 from app.services.analytics import Analytics
 from app.services.catalog import Catalog
 from app.services.ml_mining import DataMiningService
@@ -25,11 +28,7 @@ from app.services.ml_mining import DataMiningService
 DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 DEFAULT_ADMIN_MODEL = 'qwen2.5:7b'
 OUT_OF_SCOPE_TOKEN = 'OUT_OF_SCOPE'
-OUT_OF_SCOPE_REPLY = (
-    'Solo puedo responder preguntas de análisis del negocio y minería de datos de PolloSmart '
-    '(pronósticos de demanda, segmentación de clientes, productos que se compran juntos, días atípicos, '
-    'ventas, utilidades y cancelaciones).'
-)
+OUT_OF_SCOPE_REPLY = rejection('admin')
 
 SYSTEM_PROMPT = (
     'Eres el asistente de inteligencia comercial y minería de datos para el administrador de PolloSmart.\n'
@@ -65,7 +64,10 @@ def _clean_date(value: str) -> str | None:
     if not text:
         return None
     if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', text):
-        return text
+        try:
+            return date.fromisoformat(text).isoformat()
+        except ValueError:
+            return None
     return None
 
 
@@ -254,12 +256,15 @@ class AdminMiningAssistant:
         if len(cleaned) > 600:
             return {'answer': 'La pregunta es demasiado larga (máximo 600 caracteres).',
                     'trace': [], 'in_scope': True}
+        verdict = classify(cleaned, 'admin')
+        if not verdict.allowed:
+            return self._reject(verdict.category, verdict.reason)
 
         trace: list[dict] = []
         tools = self._build_tools(trace)
         tool_names = tuple(t.name for t in tools)
         prompt = ChatPromptTemplate.from_messages([
-            ('system', SYSTEM_PROMPT),
+            ('system', f'{SYSTEM_PROMPT}\n{anchor("admin")}'),
             ('human', '{input}'),
             ('placeholder', '{agent_scratchpad}'),
         ])
@@ -271,14 +276,20 @@ class AdminMiningAssistant:
                                      handle_parsing_errors=True)
 
         result = executor.invoke({'input': cleaned})
-        output = str(result.get('output', '') if isinstance(result, dict) else result).strip()
-        if not output or re.search(rf'\b{OUT_OF_SCOPE_TOKEN}\b', output):
+        answer = str(result.get('output', '') if isinstance(result, dict) else result).strip()
+        if not answer or re.search(rf'\b{OUT_OF_SCOPE_TOKEN}\b', answer):
             return {'answer': OUT_OF_SCOPE_REPLY, 'trace': [], 'in_scope': False}
-        if any(name in output for name in tool_names):
+        if any(name in answer for name in tool_names):
             return {
                 'answer': 'No pude interpretar bien esa consulta. Probá reformularla con más claridad '
                           '(por ejemplo: «¿Cuántos pedidos se esperan el próximo mes?»).',
                 'trace': trace,
                 'in_scope': True,
             }
-        return {'answer': output, 'trace': trace, 'in_scope': True}
+        if reason := output.blocked_reason(answer, 'admin', prompts=(SYSTEM_PROMPT,)):
+            return self._reject('salida_bloqueada', reason)
+        return {'answer': answer, 'trace': trace, 'in_scope': True}
+
+    def _reject(self, category: str, reason: str) -> dict:
+        log_block(self.db_path, 'admin', category, reason)
+        return {'answer': OUT_OF_SCOPE_REPLY, 'trace': [], 'in_scope': False}

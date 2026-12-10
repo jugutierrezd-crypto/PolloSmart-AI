@@ -24,6 +24,9 @@ from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pydantic import BaseModel, Field
 
+from app.agents.guardrails import anchor
+from app.agents.guardrails.output import scrub
+
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PDF = ROOT / 'docs' / 'knowledge' / 'catalogo_y_politicas.pdf'
 DEFAULT_CHROMA_DIR = ROOT / 'data' / 'chroma_catalogo'
@@ -173,7 +176,7 @@ class KnowledgeBase:
         if not docs:
             return 'No se encontró información relevante en las políticas del restaurante.'
         return '\n\n'.join(
-            f"[Página {doc.metadata.get('page', 0) + 1}] {doc.page_content.strip()}"
+            f"[Página {doc.metadata.get('page', 0) + 1}] {scrub(doc.page_content).strip()}"
             for doc in docs
         )
 
@@ -255,7 +258,7 @@ class OllamaAgenticRAG:
         live_menu = _format_catalog(catalog)
         retrieved = self.kb.search(message, k=3)
         system_text = (
-            f'{SYSTEM_PROMPT}\n'
+            f'{SYSTEM_PROMPT}\n{anchor("cliente")}\n'
             f'FRAGMENTOS RECUPERADOS DEL PDF DEL RESTAURANTE (ChromaDB):\n{retrieved}\n\n'
             f'CARTA VIVA ACTUAL DE SQLITE (única fuente válida de productos, IDs y precios; '
             f'NO menciones ni inventes ningún otro producto o precio):\n{live_menu}\n\n'
@@ -381,7 +384,7 @@ class OllamaAgenticRAG:
             if cart and cart.get('items') and missing else ''
         )
         system_text = (
-            f'{CONVERSATIONAL_SYSTEM_PROMPT}\n'
+            f'{CONVERSATIONAL_SYSTEM_PROMPT}\n{anchor("cliente")}\n'
             f'{turn_hint}\n'
             f'ESTADO ACTUAL DEL BORRADOR:\n'
             f'- Carrito actual: {cart_lines}\n'

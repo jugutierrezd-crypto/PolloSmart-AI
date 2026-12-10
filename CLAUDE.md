@@ -22,7 +22,7 @@ python -m app.telegram_bot.main                       # needs TELEGRAM_BOT_TOKEN
 PYTHONPATH=. python docs/dashboard/benchmark.py       # dashboard query latency on synthetic DB
 ```
 
-No linter is configured. No dotenv loading: config comes only from env vars (`POLLOSMART_DB`, default `data/pollosmart.sqlite3`; `POLLOSMART_DELIVERY_FEE`; `POLLOSMART_AI_MODE=deterministic|intelligent`, `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY`; `POLLOSMART_ADMIN_PASSWORD_HASH`; `POLLOSMART_TRANSFER_INFO` (optional bank details shown after a transfer order); `POLLOSMART_RECEIPTS_CHAT_ID` (optional restaurant chat that receives copies of transfer receipts); `TELEGRAM_BOT_TOKEN`). Tests use temporary SQLite and mocks; they must never contact Telegram or an AI provider. Never run `prueba_telegram.py` (untracked) or use `data/pollosmart.sqlite3` for testing.
+No linter is configured. No dotenv loading: config comes only from env vars (`POLLOSMART_DB`, default `data/pollosmart.sqlite3`; `POLLOSMART_DELIVERY_FEE`; `POLLOSMART_AI_MODE=deterministic|intelligent`, `POLLOSMART_AI_ENDPOINT`, `POLLOSMART_AI_MODEL`, `POLLOSMART_AI_KEY`; `POLLOSMART_ADMIN_PASSWORD_HASH`; `POLLOSMART_SHOW_STATISTICS` (shows the Statistics page, hidden by default); `POLLOSMART_TRANSFER_INFO` (optional bank details shown after a transfer order); `POLLOSMART_RECEIPTS_CHAT_ID` (optional restaurant chat that receives copies of transfer receipts); `TELEGRAM_BOT_TOKEN`). Tests use temporary SQLite and mocks; they must never contact Telegram or an AI provider. Never run `prueba_telegram.py` (untracked) or use `data/pollosmart.sqlite3` for testing.
 
 ## Architecture
 

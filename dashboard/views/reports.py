@@ -69,8 +69,9 @@ def report_charts(daily, states, products):
         st.info('No hay productos vendidos para el período.')
 
 
-def expense_form(path, today):
-    st.subheader('Registrar gasto operativo')
+def expense_form(path, today, *, heading=True):
+    if heading:
+        st.subheader('Registrar gasto operativo')
     if notice := st.session_state.pop('expense_notice', None):
         st.success(notice)
     with st.form('expense', clear_on_submit=True):

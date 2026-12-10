@@ -46,6 +46,7 @@ No se cargan archivos `.env`: exportá las variables en cada terminal. Nunca pon
 |---|---|---|
 | `POLLOSMART_DB` | Ruta de la base SQLite (usá una ruta absoluta y la misma en bot y panel). | `data/pollosmart.sqlite3` |
 | `POLLOSMART_ADMIN_PASSWORD_HASH` | Hash de la contraseña del panel (se genera con `python -m dashboard.auth`). | obligatoria para el panel |
+| `POLLOSMART_SHOW_STATISTICS` | `1` vuelve a mostrar la página Estadísticas del panel (también `true`, `si`, `on`). Se lee al cargar la página. | apagada |
 | `TELEGRAM_BOT_TOKEN` | Token del bot. Solo en la terminal del bot. | obligatoria para el bot |
 | `POLLOSMART_DELIVERY_FEE` | Domicilio en COP enteros. | `5000` |
 | `POLLOSMART_TRANSFER_INFO` | Datos para transferir que el bot muestra tras un pedido por transferencia (texto, hasta 300 caracteres). Sin ella usa un texto genérico y lo avisa en el registro. | sin definir |
@@ -137,8 +138,8 @@ Comandos: `/start`, `/menu`, `/pedido`, `/carrito`, `/finalizar`, `/mispedidos`,
 | Pedidos | Tablero por estado con acciones de estado, cancelación y solicitudes. Cada tarjeta distingue **método elegido** de **pago recibido**; el detalle tiene **Registrar pago recibido** (total o parcial, sin superar el saldo). |
 | Historial | Pedidos enviados y cancelados, búsqueda por nombre (sin importar tildes) o número y paginación. En el detalle se puede registrar el pago de un pedido enviado. |
 | Productos | Alta y edición de productos; botón **Marcar agotado / Volver a ofrecer**. Los cambios aplican a pedidos futuros. |
-| Estadísticas | Ventas, rentabilidad, productos y cancelaciones por período, comparación con el período anterior, registro de gastos y CSV sin datos personales. |
-| Asistente IA | Chat local de minería de datos sobre Ollama (`create_tool_calling_agent`): pronóstico de demanda (`Ridge`), segmentación de clientes (`StandardScaler + PCA + K-Means`), productos frecuentes juntos, días atípicos y KPIs exactos con evidencia auditable y sin datos personales. |
+| Estadísticas (oculta) | Solo con `POLLOSMART_SHOW_STATISTICS=1`: ventas, rentabilidad, productos y cancelaciones por período, comparación con el período anterior, cobranza pendiente, registro de gastos y CSV sin datos personales. Con la página oculta, «Registrar gasto operativo» está al final de Inicio y las cifras se le preguntan al Asistente IA. |
+| Asistente IA | Chat local de solo lectura. Responde las preguntas claras sobre ventas, utilidad, gastos, cobranza, productos, categorías y cancelaciones directamente desde los registros, sin llamar al modelo; las demás pasan por Ollama (`create_tool_calling_agent`). También pronóstico de demanda (`Ridge`), segmentación de clientes (`StandardScaler + PCA + K-Means`), productos frecuentes juntos y días atípicos, con evidencia auditable y sin datos personales. |
 
 ## Estados y cancelaciones
 

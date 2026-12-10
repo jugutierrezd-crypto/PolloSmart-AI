@@ -298,3 +298,10 @@ Aprobado el 2026-12-10: Fases 2 a 5, con «Registrar gasto» en Inicio, ventas p
 - Pruebas: `tests/test_admin_statistics.py`. Cambiadas por diseño: `test_clarity.py` y `test_admin_assistant.py` apagan el atajo (`direct=False`) para seguir probando el camino del modelo; la prueba de fecha imposible ahora espera el rechazo.
 - Suite: 1004 pasadas, 233 subpruebas.
 - Límites: los gastos no se filtran por categoría; segmentos y patrones son siempre de todo el historial.
+
+### Fase 3: Estadísticas oculta (hecha)
+- `POLLOSMART_SHOW_STATISTICS` (apagada por defecto) decide si la página aparece. No se borró código, vista, servicios ni pruebas de cálculo.
+- Deja de verse: gráficas y comparación de ventas, rentabilidad, productos (con mapa de demanda) y cancelaciones; tabla de cobranza por método y día; resumen e informes; descargas CSV de estadísticas y de cobranza.
+- Sigue accesible: «Registrar gasto operativo» al final de Inicio; cobros pendientes con «Solo con pago pendiente» en Pedidos e Historial; cifras por el Asistente IA; CSV de pedidos en Historial.
+- Pruebas: `tests/test_statistics_flag.py` (AppTest con y sin bandera). Cambiadas por diseño: la lista de páginas esperada en `test_dashboard.py` y `qa/test_panel_app.py`; dos pruebas de `qa/test_final_qa.py` encienden la bandera para seguir abriendo Estadísticas.
+- Suite: 1017 pasadas, 231 subpruebas; las dos de `test_final_qa.py` ajustadas después se corrieron aparte (2 pasadas, 12 subpruebas).

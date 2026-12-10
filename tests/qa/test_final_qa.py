@@ -438,7 +438,8 @@ def test_sold_out_does_not_alter_confirmed_orders(env):
 
 # --- Panel (AppTest sobre dashboard/main.py) -------------------------------------------------------------------
 
-def test_panel_pages_load_with_orders_in_every_state(env, panel, subtests):
+def test_panel_pages_load_with_orders_in_every_state(env, panel, subtests, monkeypatch):
+    monkeypatch.setenv('POLLOSMART_SHOW_STATISTICS', '1')  # Hidden by default; keep covering it here.
     chat = env.chat()
     ids = [chat.order() for _ in range(4)]
     advance(env, ids[1], 'EN_PROCESO')
@@ -535,7 +536,8 @@ def test_month_alerts(month):
     assert total >= 2 and new_order_count(month, now, 15) >= 2
 
 
-def test_month_panel_loads(month, panel, subtests):
+def test_month_panel_loads(month, panel, subtests, monkeypatch):
+    monkeypatch.setenv('POLLOSMART_SHOW_STATISTICS', '1')  # Hidden by default; keep covering it here.
     app = panel(db=month)
     for page in app.sidebar.radio[0].options:
         with subtests.test(page=page):

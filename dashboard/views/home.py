@@ -8,10 +8,10 @@ from app.services.analytics import Analytics
 from dashboard.order_queries import BOGOTA, active_order_count, attention_orders, new_order_count
 from dashboard.ui import BRAND, refresh_region, waiting_threshold
 from dashboard.views.orders import attention_reason, cop, request_attention_navigation
-from dashboard.views.reports import COMPLETION_FALLBACK_CAPTION, metric_row
+from dashboard.views.reports import COMPLETION_FALLBACK_CAPTION, expense_form, metric_row
 
 
-def home(path, *, expiry):
+def home(path, *, expiry, expense_entry=False):
     st.caption('Administración · Medellín, Colombia')
     st.button('Actualizar resumen')
     today = datetime.now(BOGOTA).date()
@@ -71,3 +71,7 @@ def home(path, *, expiry):
                 request_attention_navigation()
 
     refresh_region(attention, expiry=expiry, automatic=True)
+    if expense_entry:
+        # Stays open after saving, so the confirmation is visible.
+        with st.expander('Registrar gasto operativo', expanded='expense_notice' in st.session_state):
+            expense_form(path, today, heading=False)

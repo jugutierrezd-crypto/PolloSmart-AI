@@ -33,7 +33,8 @@ def test_dashboard_auth_gate_and_navigation(monkeypatch, tmp_path):
     app.text_input[0].set_value(PASSWORD)
     app.button[0].click().run()
     assert not app.exception
-    pages = ['Inicio', 'Pedidos', 'Productos', 'Estadísticas', 'Historial', 'Asistente IA']
+    # Estadísticas is hidden by default (POLLOSMART_SHOW_STATISTICS); see test_statistics_flag.py.
+    pages = ['Inicio', 'Pedidos', 'Productos', 'Historial', 'Asistente IA']
     assert app.sidebar.radio[0].options == pages
     for page in pages[1:]:
         app.sidebar.radio[0].set_value(page).run()

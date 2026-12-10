@@ -19,7 +19,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
 
-from app.agents.guardrails import anchor, log_block, output, rejection
+from app.agents.admin import presentation
+from app.agents.guardrails import CLARITY, anchor, log_block, output, rejection
 from app.agents.guardrails.scope import classify
 from app.services.analytics import Analytics
 from app.services.catalog import Catalog
@@ -279,6 +280,13 @@ class AdminMiningAssistant:
         answer = str(result.get('output', '') if isinstance(result, dict) else result).strip()
         if not answer or re.search(rf'\b{OUT_OF_SCOPE_TOKEN}\b', answer):
             return {'answer': OUT_OF_SCOPE_REPLY, 'trace': [], 'in_scope': False}
+        # With data consulted, text and chart are built from it: the model's own figures are not shown.
+        try:
+            composed = presentation.compose(cleaned, trace)
+        except (KeyError, IndexError, TypeError, ValueError):
+            composed = None
+        if composed:
+            return {**composed, 'trace': trace, 'in_scope': True}
         if any(name in answer for name in tool_names):
             return {
                 'answer': 'No pude interpretar bien esa consulta. Probá reformularla con más claridad '
@@ -288,6 +296,8 @@ class AdminMiningAssistant:
             }
         if reason := output.blocked_reason(answer, 'admin', prompts=(SYSTEM_PROMPT,)):
             return self._reject('salida_bloqueada', reason)
+        if re.search(r'\d', answer):  # A figure that does not come from the records.
+            answer = CLARITY['sin_cifra']
         return {'answer': answer, 'trace': trace, 'in_scope': True}
 
     def _reject(self, category: str, reason: str) -> dict:

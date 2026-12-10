@@ -138,3 +138,26 @@ Commits: `2be8663`, `7805b70`.
 - Ventas, utilidad y cobranza usan `ENVIADO` con fecha de envío (las fórmulas no cambian). `ENVIADO` salió de los estados activos; el bot ya no acepta cancelar un pedido enviado.
 - Migración v5 (`app/database/sqlite.py`): respaldo previo, los `COMPLETADO` pasan a `ENVIADO` conservando su fecha de cierre, se borran los avisos de entrega sin enviar y se reconstruye `orders` sin `COMPLETADO` en el CHECK. Solo probada en bases temporales.
 - Pruebas: `tests/test_estado_enviado.py` (5). Se actualizaron 3 pruebas de versión (4→5, «futura» 5→6) y unas 30 que usaban `COMPLETADO`. Suite: 653 pasadas, 133 subpruebas.
+
+## 2026-12-10 · Unión de main (IA) en feat/estados-enviado
+
+- README: único conflicto (tabla de componentes) resuelto con las filas de ambas ramas; esquema v5.
+- La IA de main seguía consultando `COMPLETADO`: ventas por día, resumen mensual y pronóstico de ventas daban cero. Ahora usan `ENVIADO` (`ml_mining.py`, `mining_assistant.py`). Prueba nueva en `tests/test_estado_enviado.py`.
+- Prueba de finanzas: usaba la fecha del sistema y los informes agrupan por día de Bogotá; fallaba entre las 00:00 y las 05:00 UTC. El cálculo ya contaba `ENVIADO` como venta; solo cambió la prueba.
+- `build_knowledge_pdf.py` y el PDF: estados nuevos y cancelación según el código (En preparación = solicitud; Enviado = no se cancela desde el bot).
+- `CLAUDE.md`: estados, esquema v5 y regla de cancelación (decía que `ENVIADO` creaba una solicitud; el código la rechaza).
+- Suite: 674 pasadas, 133 subpruebas (≈10 min), con red externa y puerto de Ollama bloqueados desde Python: no hubo intentos.
+
+Decisiones conservadoras:
+
+- La lógica de la IA no se tocó, salvo el nombre del estado en consultas y descripciones. Las claves `completed_*` quedan igual.
+- «Ventas completadas» se mantiene como término financiero.
+- `COMPLETADO` queda solo en la migración, en `tests/schema_v1.sql` y en las pruebas que lo vigilan. Las maquetas de `design/` son históricas y no se editaron.
+
+Pendiente:
+
+- Índice ChromaDB: no se reconstruyó (necesita Ollama). Se rehace solo en el primer uso del modo `rag` porque cambió el PDF. Con Ollama y `nomic-embed-text` ya disponibles, arrancar el bot y enviarle una consulta libre, por ejemplo «¿qué horarios tienen?»: `POLLOSMART_AI_MODE=rag python -m app.telegram_bot.main` (con `POLLOSMART_DB` de prueba y el token).
+- Guardrails (visto al leer el código, sin probar con un modelo real); acordarlo con quien hizo la IA:
+  - En modo `rag` conversacional el modelo agrega y quita productos del borrador sin botón. Contradice `CLAUDE.md` («The model may only propose…») y el README («ni modifica el carrito sin botón de confirmación»).
+  - En ese modo el texto libre va primero al modelo; si responde «fuera de tema», no se prueban las reglas y sale el mensaje de seguridad.
+  - `KnowledgeBase.ensure_ready` borra completa la carpeta `POLLOSMART_CHROMA_DIR` al reconstruir: no apuntarla a una carpeta con otras cosas.

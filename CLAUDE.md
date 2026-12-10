@@ -15,7 +15,7 @@ python -m pytest -q                                   # full offline suite
 python -m pytest tests/test_dashboard.py -q           # one file
 python -m pytest tests/test_dashboard.py -k "name" -q # one test
 export POLLOSMART_DB="$PWD/data/pollosmart-telegram-test.sqlite3"
-python -m app.database.sqlite [--db PATH]             # create/migrate schema to v4 (backs up v1/v2/v3 first)
+python -m app.database.sqlite [--db PATH]             # create/migrate schema to v5 (backs up v1–v4 first)
 python -m dashboard.auth                              # generate POLLOSMART_ADMIN_PASSWORD_HASH
 streamlit run dashboard/main.py --server.address 127.0.0.1
 python -m app.telegram_bot.main                       # needs TELEGRAM_BOT_TOKEN
@@ -26,7 +26,7 @@ No linter is configured. No dotenv loading: config comes only from env vars (`PO
 
 ## Architecture
 
-Two processes, one SQLite file (`app/database/sqlite.py`: `transaction()` context manager, `initialize()`, versioned migrations; schema in `schema.sql` + `migration_admin.sql` (v3) + `migration_receipts.sql` (v4, `payment_receipts`: Telegram file references only); `tests/schema_v1.sql` is the legacy fixture).
+Two processes, one SQLite file (`app/database/sqlite.py`: `transaction()` context manager, `initialize()`, versioned migrations; schema in `schema.sql` + `migration_admin.sql` (v3) + `migration_receipts.sql` (v4, `payment_receipts`: Telegram file references only; v5 drops the old delivered state, step in `sqlite.py`); `tests/schema_v1.sql` is the legacy fixture).
 
 - **Bot path**: `app/telegram_bot/` (polling, handlers, keyboards, conversation) → `app/tools/customer_tools.py` (validated operations bound to the Telegram user ID — the ID always comes from the Telegram update, never from text or callback data) → `app/services/customer_orders.py` / `restaurant.py` (business rules + ownership inside SQLite transactions). `Restaurant` is a trusted internal interface; never expose it to the bot.
 - **AI layer (optional)**: `app/agents/customer/provider.py` defines `IntentProvider` and intent validation; `openai_compatible.py` is the Chat Completions transport. The model may only propose show-menu/help/cart or a product+quantity button; it never confirms, cancels, changes prices, or sees history/IDs/cart. Any failure falls back to rule mode. `app/skills/customer/*.json` provide per-topic messages (deterministic mode) and instructions (intelligent mode).
@@ -35,8 +35,8 @@ Two processes, one SQLite file (`app/database/sqlite.py`: `transaction()` contex
 
 ## Domain invariants
 
-- States: `BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO → COMPLETADO`. Customer confirmation only reaches `EN_ESPERA`; later transitions are admin-only. Drafts are not sales.
-- Cancellation rules depend on state (see README table); `EN_PROCESO`/`ENVIADO` create `cancellation_requests` instead of cancelling. Sent orders cannot be cancelled from the dashboard.
+- States: `BORRADOR → EN_ESPERA → EN_PROCESO → ENVIADO` (`ENVIADO` is final and counts as the sale). Customer confirmation only reaches `EN_ESPERA`; later transitions are admin-only. Drafts are not sales.
+- Cancellation rules depend on state (see README table); `EN_PROCESO` creates a `cancellation_requests` row instead of cancelling. Sent orders cannot be cancelled from the bot or the dashboard (a request left from before can only be rejected).
 - Prices/totals always come from catalog and services, stored per line; never from user or model text. Only a payment *preference* is stored — no payment is charged or simulated.
 - Confirmation is idempotent via an atomic confirmation key.
 - Finance formulas (sales by completion date in Bogotá time, profit, cancellation rate, etc.) are defined in README "Finanzas e historial"; keep them consistent with `analytics.py`.

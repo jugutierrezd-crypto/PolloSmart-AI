@@ -190,3 +190,48 @@ def test_rent_charged_once_per_month_inside_period(tmp_path, end, rents):
     path = tmp_path / 'rent.sqlite3'
     seed(path, days=30 if end != date(2026, 11, 15) else 14, end=end, weekday_orders=0, weekend_orders=0, customers=4)
     assert rows(path, "SELECT count(*) FROM expenses WHERE category = 'Arriendo'") == [(rents,)]
+
+
+def test_invalid_profile_is_rejected(tmp_path):
+    with pytest.raises(ValueError, match='Perfil'):
+        seed(tmp_path / 'bad-profile.sqlite3', profile='unknown', **SMALL)
+
+
+def test_realistic_profile_generates_trend_segments_and_passes_verification(tmp_path, capsys):
+    path = tmp_path / 'realistic.sqlite3'
+    summary = seed(path, days=90, end=END, weekday_orders=6, weekend_orders=10, customers=36,
+                   profile='realistic', seed_value=2026)
+    assert summary['profile'] == 'realistic'
+    # Must remain 100% consistent with dashboard accounting and independent SQL recomputation.
+    failed, expected, shown = verify_demo.verify(path)
+    assert failed == [] and expected == shown
+    assert 'Resultado: todo correcto' in capsys.readouterr().out
+
+    # Daily volumes must vary naturally (not flat constants) and show growth from first third to last third.
+    daily = rows(path, '''SELECT date(created_at, '-5 hours') AS d, count(*)
+                          FROM orders WHERE status <> 'BORRADOR'
+                          GROUP BY d ORDER BY d''')
+    counts = [c for _, c in daily]
+    assert len(set(counts)) > 4
+    third = len(counts) // 3
+    assert sum(counts[-third:]) > sum(counts[:third])
+
+    # Customer profiles must separate clearly across average ticket and transfer share (for PCA + K-Means).
+    profiles = rows(path, '''SELECT c.id, count(*), avg(o.total),
+                                    avg(CASE WHEN o.payment_method = 'transferencia' THEN 1.0 ELSE 0.0 END)
+                             FROM orders o JOIN customers c ON c.id = o.customer_id
+                             WHERE o.status <> 'BORRADOR'
+                             GROUP BY c.id HAVING count(*) >= 3''')
+    avg_tickets = [row[2] for row in profiles]
+    transfer_shares = [row[3] for row in profiles]
+    assert max(avg_tickets) > min(avg_tickets) * 1.8
+    assert max(transfer_shares) - min(transfer_shares) >= 0.5
+
+
+def test_realistic_profile_is_repeatable(tmp_path):
+    first = tmp_path / 'r1.sqlite3'
+    second = tmp_path / 'r2.sqlite3'
+    params = dict(days=14, end=END, weekday_orders=4, weekend_orders=7, customers=16, profile='realistic')
+    seed(first, **params)
+    seed(second, **params)
+    assert dump(first) == dump(second)

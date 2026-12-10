@@ -57,6 +57,27 @@ def receipts_chat_id(value):
     return int(value) if re.fullmatch(r'-?[0-9]{1,19}', value) and int(value) != 0 else None
 
 
+def build_rag_provider():
+    """Construct the local Ollama + ChromaDB Agentic RAG provider (lazy import)."""
+    from app.agents.customer.agentic_rag import (
+        DEFAULT_CHROMA_DIR, DEFAULT_EMBED_MODEL, DEFAULT_LLM_MODEL, DEFAULT_OLLAMA_URL, DEFAULT_PDF,
+        KnowledgeBase, OllamaAgenticRAG,
+    )
+    base_url = os.getenv('POLLOSMART_OLLAMA_URL', DEFAULT_OLLAMA_URL)
+    kb = KnowledgeBase(
+        pdf_path=os.getenv('POLLOSMART_RAG_PDF', str(DEFAULT_PDF)),
+        persist_dir=os.getenv('POLLOSMART_CHROMA_DIR', str(DEFAULT_CHROMA_DIR)),
+        embed_model=os.getenv('POLLOSMART_EMBED_MODEL', DEFAULT_EMBED_MODEL),
+        base_url=base_url,
+    )
+    kb.ensure_ready()
+    return OllamaAgenticRAG(
+        kb,
+        model=os.getenv('POLLOSMART_OLLAMA_MODEL', DEFAULT_LLM_MODEL),
+        base_url=base_url,
+    )
+
+
 def main():
     # Third-party logs can include Bot API URLs (which embed the token).
     handler = logging.StreamHandler()
@@ -69,10 +90,15 @@ def main():
         path = configured_db_path()
         fee = int(os.getenv('POLLOSMART_DELIVERY_FEE', '5000'))
         mode = os.getenv('POLLOSMART_AI_MODE', 'deterministic')
-        if mode not in ('deterministic', 'intelligent'):
+        if mode not in ('deterministic', 'intelligent', 'rag'):
             raise ValueError('Invalid mode')
-        provider = (OpenAICompatible(os.environ['POLLOSMART_AI_ENDPOINT'], os.environ['POLLOSMART_AI_MODEL'],
-                                     os.getenv('POLLOSMART_AI_KEY')) if mode == 'intelligent' else None)
+        if mode == 'intelligent':
+            provider = OpenAICompatible(os.environ['POLLOSMART_AI_ENDPOINT'], os.environ['POLLOSMART_AI_MODEL'],
+                                        os.getenv('POLLOSMART_AI_KEY'))
+        elif mode == 'rag':
+            provider = build_rag_provider()
+        else:
+            provider = None
         transfer_info = os.getenv('POLLOSMART_TRANSFER_INFO', '').strip() or None
         if transfer_info is None:
             logging.getLogger(__name__).warning('POLLOSMART_TRANSFER_INFO no está configurada; el bot usará un texto genérico para transferencias.')

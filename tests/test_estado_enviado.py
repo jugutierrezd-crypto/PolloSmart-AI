@@ -2,21 +2,24 @@
 import re
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.agents.admin.mining_assistant import _monthly_summary
 from app.database.sqlite import initialize, transaction
 from app.order_states import STATE_NAMES
 from app.services.analytics import Analytics
 from app.services.catalog import Catalog
 from app.services.customer_orders import CustomerOrders
+from app.services.ml_mining import DataMiningService
 from app.services.restaurant import NEXT_STATUS, Restaurant
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = 777
-TODAY = date.today()
+TODAY = datetime.now(ZoneInfo('America/Bogota')).date()  # Reports group by Bogotá day, not the system's.
 
 
 @pytest.fixture
@@ -154,3 +157,15 @@ def test_migration_v5_merges_delivered_into_sent_and_keeps_dates(tmp_path):
     assert (sales['completed_orders'], sales['completed_sales']) == (1, 25000)
     initialize(path)  # Idempotent: already v5, no second backup.
     assert len(list(tmp_path.glob('legacy.sqlite3.*.bak'))) == 1
+
+
+def test_data_mining_counts_sent_orders_as_sales(shop):
+    path, service, order = shop
+    order_id = order('e-6')
+    for status in ('EN_PROCESO', 'ENVIADO'):
+        service.update_status(order_id, status, actor='administrador')
+    mining = DataMiningService(path)
+    row = mining.anonymized_orders_dataframe().iloc[0]
+    assert row['completed_date'] == TODAY
+    month = _monthly_summary(mining)['months'][0]
+    assert (month['completed_orders'], month['completed_sales_cop']) == (1, 25000)

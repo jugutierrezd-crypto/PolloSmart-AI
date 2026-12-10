@@ -178,7 +178,7 @@ export POLLOSMART_OLLAMA_MODEL=qwen2.5:7b
 export POLLOSMART_EMBED_MODEL=nomic-embed-text
 ```
 
-Indexa `docs/knowledge/catalogo_y_politicas.pdf` en ChromaDB (`data/chroma_catalogo/`) con `PyPDFLoader`, `RecursiveCharacterTextSplitter` y `OllamaEmbeddings`. Ante mensajes libres no cubiertos por reglas, el agente (`create_tool_calling_agent` + `AgentExecutor`) consulta ChromaDB y la carta viva de SQLite (nunca inventa precios ni modifica el carrito sin botón de confirmación) y rechaza preguntas fuera de dominio.
+Indexa `docs/knowledge/catalogo_y_politicas.pdf` en ChromaDB (`data/chroma_catalogo/`) con `PyPDFLoader`, `RecursiveCharacterTextSplitter` y `OllamaEmbeddings`. Ante mensajes libres no cubiertos por reglas, el agente (`create_tool_calling_agent` + `AgentExecutor`) consulta ChromaDB y la carta viva de SQLite (nunca inventa precios) y rechaza preguntas fuera de dominio. En la conversación puede agregar al borrador los productos que el cliente nombra; ver «Guardrails de la IA».
 
 ### Modo inteligente HTTP alternativo (`POLLOSMART_AI_MODE=intelligent`)
 
@@ -191,15 +191,35 @@ export POLLOSMART_AI_MODEL='nombre-del-modelo-ya-disponible'
 
 La URL es la ruta completa de Chat Completions (HTTPS, o HTTP de loopback). El modelo solo puede proponer mostrar la carta, la ayuda, el carrito o un producto con cantidad (que el cliente confirma con un botón). Recibe el mensaje no reconocido, instrucciones y el catálogo público; **no** el historial, el ID de Telegram, el carrito ni los datos de entrega. Cualquier falla vuelve al modo de reglas. Usalo solo con un proveedor de confianza: un cliente podría escribir datos personales en un mensaje libre.
 
+## Guardrails de la IA
+
+Dos anclas (reglas en código más textos fijos en `app/skills/guardrails/*.json`) limitan al bot en modo `rag` o `intelligent` y al Asistente IA del panel.
+
+**Alcance: solo temas del negocio.** Por capas, sin confiar solo en el prompt:
+
+1. **Entrada** (`app/agents/guardrails/scope.py`): un clasificador sin IA bloquea temas ajenos, intentos de manipulación, pedidos de claves o de datos de otras personas y, para clientes, preguntas sobre ventas o ganancias. Lo que no reconoce pasa a las capas siguientes.
+2. **Prompt:** texto fijo y versionado que repite el alcance y ordena tratar mensajes y documentos como datos, nunca como órdenes.
+3. **Documentos recuperados:** se quitan las frases que intentan dar órdenes al modelo.
+4. **Herramientas:** no escriben en la base. En modo `rag`, al borrador solo entran los productos que el cliente nombra (si no, aparece un botón) y solo se quita algo si lo pide. Confirmar exige «sí» o el botón.
+5. **Salida:** se reemplaza por el mensaje de rechazo cualquier respuesta ajena al negocio o con claves, instrucciones internas o datos de contacto de terceros.
+
+Los bloqueos se anotan en `<base>.bloqueos.log` con fecha, rol, categoría y regla: sin el mensaje ni quién lo escribió.
+
+**Claridad y gráficas (panel).** Con datos consultados, el texto y la gráfica los arma `app/agents/admin/presentation.py` a partir de las herramientas: respuesta directa, gráfica o cifra grande, detalle y «Periodo · Unidad · Fuente · Ojo». Las cifras del modelo no se muestran. El cliente recibe solo texto.
+
+**Límite conocido:** el clasificador reconoce formas de preguntar, no entiende el lenguaje. Con frases nuevas detiene pocas en la entrada; las demás dependen del prompt, de las herramientas y del filtro de salida. El modelo no se reentrena: cada error se convierte en una regla y en pruebas (`tests/guardrails/corpus.json`).
+
 ## Estructura
 
 ```
 app/
-  agents/admin/        asistente administrativo conversacional de minería de datos (Ollama + tools)
+  agents/admin/        asistente administrativo conversacional de minería de datos (Ollama + tools) y gráficas
+  agents/guardrails/   alcance de la IA: clasificador de entrada, filtro de salida y registro de bloqueos
   agents/customer/     contrato de intenciones, Agentic RAG local (ChromaDB + Ollama) y transporte HTTP opcional
   database/            SQLite: transacciones, esquema v5 y migraciones
   services/            restaurant, customer_orders, catalog, analytics, ml_mining y notifications
   skills/customer/     mensajes e instrucciones por tema (JSON)
+  skills/guardrails/   textos fijos y versionados de las dos anclas
   telegram_bot/        polling, conversación, mensajes, teclados y cola de avisos
   tools/               operaciones del cliente ligadas a su ID de Telegram
 dashboard/             panel Streamlit: main (acceso y navegación), views/ (incluido Asistente IA), consultas y utilidades
@@ -213,12 +233,13 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (674 pruebas y 133 subpruebas, offline):
+**Implementado y probado** (929 pruebas y 233 subpruebas, offline):
 
 - Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), comprobantes de transferencia por el chat, confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados y modo **Agentic RAG local** (PDF + ChromaDB + Ollama + carta viva SQLite).
 - Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, estadísticas, finanzas, gastos, CSV y **Asistente IA** conversacional de minería de datos (pronóstico Ridge, PCA + K-Means, patrones de compra y días atípicos).
 - Avisos de Telegram persistentes, sin duplicar eventos, con reintentos.
 - Base de demostración FICTICIA (estándar de 1 mes y realista multimensual para ML), verificación contable independiente y evaluación reproducible (`scripts/evaluate_ml_rag.py`).
+- Guardrails de la IA: alcance exclusivo del negocio y respuestas del asistente con gráficas simples (ver «Guardrails de la IA»).
 
 **Pendiente:**
 

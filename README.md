@@ -343,3 +343,11 @@ data/                  bases SQLite locales (ignoradas por Git)
 **Pendiente:**
 
 - Verificación manual del panel en un celular (375 px) y pruebas de campo en producción con clientes reales.
+
+## Equipo
+
+| Nombre | Rol | Usuario de GitHub |
+|---|---|---|
+| por completar | por completar | por completar |
+| por completar | por completar | por completar |
+| por completar | por completar | por completar |

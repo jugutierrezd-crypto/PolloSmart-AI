@@ -331,7 +331,7 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Estado actual
 
-**Implementado y probado** (1073 pruebas y 233 subpruebas, offline):
+**Implementado y probado** (1086 pruebas y 233 subpruebas, offline):
 
 - Bot: carta por categorías, carrito editable, datos de entrega validados, resumen con total destacado, pago explicado (efectivo / transferencia con datos configurables), comprobantes de transferencia por el chat, confirmación idempotente, seguimiento por estado y frases naturales, cancelaciones según estado, productos agotados explicados y modo **Agentic RAG local** (PDF + ChromaDB + Ollama + carta viva SQLite).
 - Panel: acceso con contraseña, alertas de pedidos nuevos y demorados, tablero y acciones de estado, método elegido vs. pago recibido, registro de pagos recibidos (total o parcial), filtro «Solo con pago pendiente», comprobantes recibidos, reporte de cobranza, historial con búsqueda y paginación, catálogo con agotados, gastos, CSV, estadísticas y finanzas (ocultas por defecto) y **Asistente IA** que responde sobre esos datos (más pronóstico Ridge, PCA + K-Means, patrones de compra y días atípicos).

@@ -346,8 +346,8 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Equipo
 
-| Nombre | Rol | Usuario de GitHub |
-|---|---|---|
-| por completar | por completar | por completar |
-| por completar | por completar | por completar |
-| por completar | por completar | por completar |
+| Nombre | Usuario de GitHub |
+|---|---|
+| por completar | por completar |
+| por completar | por completar |
+| por completar | por completar |

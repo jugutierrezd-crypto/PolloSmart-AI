@@ -346,8 +346,4 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Equipo
 
-| Nombre | Usuario de GitHub |
-|---|---|
-| por completar | por completar |
-| por completar | por completar |
-| por completar | por completar |
+Somos un equipo de tres personas.

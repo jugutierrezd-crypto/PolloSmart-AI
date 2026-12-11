@@ -5,6 +5,7 @@ import re
 from telegram.constants import ChatType
 from telegram.error import BadRequest, TelegramError
 
+from app.agents.runtime import PROCESSING
 from app.telegram_bot.keyboards import HOME, inline
 from app.telegram_bot.messages import cop
 from app.tools.customer_tools import CustomerTools
@@ -24,9 +25,16 @@ async def handle(update, context):
     if query and not isinstance(query.data, str):
         return
     conversation = context.bot_data['conversation']
+
+    async def processing():  # Sent only right before a model call, which can take a while.
+        try:
+            await message.reply_text(PROCESSING)
+        except TelegramError:
+            pass
+
     reply = await conversation.respond(sender.id, context.user_data, message=message.text or '',
                                        callback=query.data if query else None,
-                                       first_name=getattr(sender, 'first_name', None))
+                                       first_name=getattr(sender, 'first_name', None), notify=processing)
     markup = inline(reply.buttons, reply.layout) if reply.buttons else None
     if query:
         try:

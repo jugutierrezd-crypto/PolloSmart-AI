@@ -1,6 +1,6 @@
 """Deterministic reporting from the restaurant's existing SQLite records."""
 import csv
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -9,11 +9,13 @@ from app.database.sqlite import transaction
 from app.services.restaurant import Restaurant
 
 _BOGOTA = ZoneInfo('America/Bogota')
+COLLECTION_METHODS = {'efectivo': 'Efectivo', 'transferencia': 'Transferencia', 'MIXTO': 'Efectivo y transferencia',
+                      'sin método': 'Sin método'}
 _METRICS = ('completed_orders', 'completed_sales', 'product_cost', 'chicken_quarters',
             'payments_received', 'cancellation_costs', 'refunds', 'operating_expenses')
 _ORDER_HEADER = ('created_date', 'status', 'subtotal', 'delivery_fee', 'discount', 'total')
 _GUIDANCE = (
-    'Ventas: pedidos entregados por fecha de entrega; si falta el historial, se usa la fecha de creación.',
+    'Ventas: pedidos enviados por fecha de envío; si falta el historial, se usa la fecha de creación.',
     'Los estados son los actuales de los pedidos creados en el período; no son una reconstrucción histórica.',
     'Los cobros recibidos se agrupan por fecha de pago; los costos de cancelación y reembolsos, '
     'por fecha de cancelación; los gastos, por su fecha registrada. No equivalen a ventas.',
@@ -63,6 +65,51 @@ def _csv(header, rows):
     return stream.getvalue()
 
 
+def profit(report):
+    """(gross, estimated net) of a report; None where the records are not enough to say."""
+    totals = report['totals']
+    if report['completeness']['incomplete_order_items']:
+        return None, None
+    sales, cost = totals['completed_sales'], totals['product_cost']
+    expenses, losses = totals['operating_expenses'], totals['cancellation_costs']
+    gross = sales - cost if totals['completed_orders'] else None
+    net = sales - cost - expenses - losses if totals['completed_orders'] or expenses or losses else None
+    return gross, net
+
+
+def cancellation_rate(report):
+    """Cancelled orders over the non-draft orders created in the period, or None without orders."""
+    count = sum(value for status, value in report['by_state'].items() if status != 'BORRADOR')
+    return report['by_state'].get('CANCELADO', 0) / count if count else None
+
+
+def ranked_products(report, limit=10, *, margin=False):
+    """(product_id, figures) pairs, best first: by units sold or by gross margin."""
+    def value(item):
+        return item['item_sales'] - item['product_cost'] if margin else item['quantity']
+
+    return sorted(report['by_product'].items(), key=lambda item: (-value(item[1]), item[0]))[:limit]
+
+
+def sales_by_category(report, categories):
+    """Units, item sales and gross margin per product category (the catalog's current one)."""
+    result, names = {}, {}
+    for product_id, item in report['by_product'].items():
+        category = str(categories.get(product_id) or 'Sin categoría').strip()
+        name = names.setdefault(category.casefold(), category)
+        _increment(result.setdefault(name, {}), quantity=item['quantity'], item_sales=item['item_sales'],
+                   gross_margin=item['item_sales'] - item['product_cost'])
+    return dict(sorted(result.items(), key=lambda pair: (-pair[1]['item_sales'], pair[0])))
+
+
+def previous_period(start, end):
+    """The period of equal length right before [start, end], or None if it leaves the calendar."""
+    duration = (end - start).days + 1
+    if start.toordinal() <= duration:
+        return None
+    return start - timedelta(days=duration), start - timedelta(days=1)
+
+
 class Analytics:
     def __init__(self, path):
         self.path = Path(path)
@@ -96,7 +143,7 @@ class Analytics:
         with transaction(self.path, write=False) as db:
             for row in db.execute('''SELECT o.id, o.status, o.created_at, o.subtotal, o.total,
                        (SELECT max(h.changed_at) FROM order_history h
-                        WHERE h.order_id = o.id AND h.new_status = 'COMPLETADO') AS completed_at,
+                        WHERE h.order_id = o.id AND h.new_status = 'ENVIADO') AS completed_at,
                        (SELECT min(h.changed_at) FROM order_history h
                         WHERE h.order_id = o.id AND h.new_status = 'EN_ESPERA' AND h.old_status IS NOT NULL) AS confirmed_at,
                        EXISTS (SELECT 1 FROM order_history h WHERE h.order_id = o.id
@@ -108,7 +155,7 @@ class Analytics:
                 placed = _local(row['confirmed_at']) if row['confirmed_at'] else created
                 if row['status'] != 'BORRADOR' and not row['was_discarded'] and _includes(placed.date().isoformat(), start, end):
                     demand_by_hour[placed.hour] = demand_by_hour.get(placed.hour, 0) + 1
-                if row['status'] != 'COMPLETADO':
+                if row['status'] != 'ENVIADO':
                     continue
                 completed = _local(row['completed_at']) if row['completed_at'] is not None else created
                 day = completed.date().isoformat()
@@ -123,7 +170,7 @@ class Analytics:
             item_totals = {}
             for row in db.execute('''SELECT i.order_id, i.product_id, i.quantity, i.unit_price,
                                       i.unit_cost, i.chicken_quarters FROM order_items i
-                                      JOIN orders o ON o.id = i.order_id WHERE o.status = 'COMPLETADO' '''):
+                                      JOIN orders o ON o.id = i.order_id WHERE o.status = 'ENVIADO' '''):
                 order_id = row['order_id']
                 if order_id not in sales:
                     continue
@@ -172,7 +219,7 @@ class Analytics:
         missing). It does not change any sales or profit figure.
         """
         start, end = _period(start_date, end_date)
-        result = dict(due=0, orders=0, delivered_due=0, delivered_orders=0, with_receipt=0, by_method={}, by_day={})
+        result = dict(due=0, orders=0, sent_due=0, sent_orders=0, with_receipt=0, by_method={}, by_day={})
         with transaction(self.path, write=False) as db:
             for row in db.execute('''SELECT o.status, o.total, o.payment_method, o.created_at,
                        (SELECT min(h.changed_at) FROM order_history h WHERE h.order_id = o.id
@@ -188,8 +235,8 @@ class Analytics:
                     continue
                 method = row['payment_method'] or 'sin método'
                 _increment(result, due=due, orders=1, with_receipt=row['has_receipt'])
-                if row['status'] == 'COMPLETADO':
-                    _increment(result, delivered_due=due, delivered_orders=1)
+                if row['status'] == 'ENVIADO':
+                    _increment(result, sent_due=due, sent_orders=1)
                 _increment(result['by_method'].setdefault(method, {}), orders=1, due=due)
                 _increment(result['by_day'].setdefault((day, method), {}), orders=1, due=due)
         result['by_method'] = dict(sorted(result['by_method'].items()))

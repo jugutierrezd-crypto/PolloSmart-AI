@@ -254,7 +254,7 @@ def test_future_schema_fails_without_modifying_data_or_schema(tmp_path):
     with transaction(db) as conn:
         conn.execute('CREATE TABLE future_records (note TEXT)')
         conn.execute("INSERT INTO future_records VALUES ('synthetic future row')")
-        conn.execute('PRAGMA user_version = 5')
+        conn.execute('PRAGMA user_version = 6')
     before = snapshot(db), db.read_bytes()
     with pytest.raises(ValueError, match='^Unsupported database schema$'):
         initialize(db)
@@ -266,7 +266,7 @@ def test_repeated_initialize_preserves_ready_rows_and_version(tmp_path):
     db = tmp_path / 'ready.sqlite3'
     ready_database(db)
     before = snapshot(db), db.read_bytes()
-    assert before[0][0] == 4
+    assert before[0][0] == 5
     for _ in range(2):
         initialize(db)
         assert (snapshot(db), db.read_bytes()) == before

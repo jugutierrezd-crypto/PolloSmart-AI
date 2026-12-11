@@ -20,6 +20,15 @@ from dashboard.auth import verify_password
 PAGES = ('Inicio', 'Pedidos', 'Productos', 'Estadísticas', 'Historial', 'Asistente IA')
 
 
+def statistics_enabled():
+    """The Statistics page is hidden unless POLLOSMART_SHOW_STATISTICS asks for it."""
+    return os.environ.get('POLLOSMART_SHOW_STATISTICS', '').strip().casefold() in ('1', 'true', 'si', 'sí', 'on')
+
+
+def visible_pages():
+    return PAGES if statistics_enabled() else tuple(page for page in PAGES if page != 'Estadísticas')
+
+
 def logout():
     st.session_state.clear()
 
@@ -87,7 +96,7 @@ def main():
     with st.sidebar:
         st.subheader('🍗 PolloSmart AI')
         st.caption('Administración del restaurante')
-        page = st.radio('Navegación principal', PAGES, key='navigation', on_change=clear_order)
+        page = st.radio('Navegación principal', visible_pages(), key='navigation', on_change=clear_order)
         st.caption('Hora local: Bogotá · Moneda: COP')
         with st.expander('Cuenta y configuración'):
             alert_settings()
@@ -107,7 +116,8 @@ def render(path, page, expiry):
         assistant(path)
     elif page == 'Inicio':
         from dashboard.views.home import home
-        home(path, expiry=expiry)
+        # Expenses are registered in Statistics; while it is hidden the form lives here.
+        home(path, expiry=expiry, expense_entry=not statistics_enabled())
     elif page == 'Estadísticas':
         from dashboard.views.reports import reports
         reports(path, finance=True)

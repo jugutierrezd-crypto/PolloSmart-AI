@@ -27,7 +27,7 @@ def page(env, **options):
 
 
 def complete(env, order_id):
-    for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+    for status in ('EN_PROCESO', 'ENVIADO'):
         env.restaurant.update_status(order_id, status, actor=ADMIN)
 
 
@@ -57,7 +57,7 @@ def test_active_board_search_ignores_accents(env):
 def test_history_search_ignores_accents(env):
     order_id = env.chat().order(name='José Ñúñez')
     complete(env, order_id)
-    rows, _ = page(env, statuses=('COMPLETADO', 'CANCELADO'), search='jose')
+    rows, _ = page(env, statuses=('ENVIADO', 'CANCELADO'), search='jose')
     assert [row['id'] for row in rows] == [order_id]
 
 

@@ -109,7 +109,7 @@ class AdminTests(unittest.TestCase):
         draft = self.order('secret-draft-key')
         for order_id in (sold, cancelled):
             self.restaurant.confirm_order(order_id)
-        for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+        for status in ('EN_PROCESO', 'ENVIADO'):
             self.restaurant.update_status(sold, status, actor='administrador')
         for status, amount in (('RECIBIDO', 500), ('RECIBIDO', 200), ('RECHAZADO', 99), ('PENDIENTE', 98)):
             self.restaurant.register_payment(sold, 'Private Payment Method', amount, status=status)
@@ -119,7 +119,7 @@ class AdminTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             db.execute("UPDATE orders SET created_at = '2026-05-02 04:59:59' WHERE id = ?", (sold,))
             db.execute("UPDATE orders SET created_at = '2026-05-02 05:00:00' WHERE id IN (?, ?)", (draft, cancelled))
-            db.execute("UPDATE order_history SET changed_at = '2026-05-02 06:00:00' WHERE new_status = 'COMPLETADO'")
+            db.execute("UPDATE order_history SET changed_at = '2026-05-02 06:00:00' WHERE new_status = 'ENVIADO'")
             db.execute("UPDATE payments SET created_at = '2026-05-02 05:00:00'")
             db.execute("UPDATE payments SET created_at = '2026-05-03 05:00:00' WHERE amount = 200")
             db.execute("UPDATE cancellations SET cancelled_at = '2026-05-02 07:00:00'")
@@ -145,7 +145,7 @@ class AdminTests(unittest.TestCase):
     def test_completeness_discloses_missing_completion_history(self):
         sold = self.fixture()
         with sqlite3.connect(self.path) as db:
-            db.execute("DELETE FROM order_history WHERE order_id = ? AND new_status = 'COMPLETADO'", (sold,))
+            db.execute("DELETE FROM order_history WHERE order_id = ? AND new_status = 'ENVIADO'", (sold,))
         report = self.analytics.report('2026-05-01', '2026-05-01')
         self.assertEqual(report['totals']['completed_sales'], 78500)
         self.assertEqual(report['completeness']['completion_date_fallbacks'], 1)

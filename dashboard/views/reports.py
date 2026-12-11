@@ -7,7 +7,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from app.services.analytics import Analytics
+from app.services.analytics import (COLLECTION_METHODS, Analytics, cancellation_rate, previous_period, profit,
+                                    ranked_products)
 from app.services.catalog import Catalog
 from dashboard.order_queries import BOGOTA
 from dashboard.ui import preserve_widgets
@@ -68,8 +69,9 @@ def report_charts(daily, states, products):
         st.info('No hay productos vendidos para el período.')
 
 
-def expense_form(path, today):
-    st.subheader('Registrar gasto operativo')
+def expense_form(path, today, *, heading=True):
+    if heading:
+        st.subheader('Registrar gasto operativo')
     if notice := st.session_state.pop('expense_notice', None):
         st.success(notice)
     with st.form('expense', clear_on_submit=True):
@@ -123,17 +125,6 @@ _DAYS = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domin
 _PERIOD = 'Período'
 
 
-def profit(report):
-    totals = report['totals']
-    if report['completeness']['incomplete_order_items']:
-        return None, None
-    sales, cost = totals['completed_sales'], totals['product_cost']
-    expenses, losses = totals['operating_expenses'], totals['cancellation_costs']
-    gross = sales - cost if totals['completed_orders'] else None
-    net = sales - cost - expenses - losses if totals['completed_orders'] or expenses or losses else None
-    return gross, net
-
-
 def statistics_chart(title, rows, mark, encoding):
     st.vega_lite_chart(pd.DataFrame(rows), {
         'title': title, 'mark': mark, 'encoding': encoding,
@@ -183,7 +174,7 @@ def period_panel(panel, label, start, end):
         yield
 
 def sales_view(periods, rows, *, compare):
-    st.caption('Ventas completadas por fecha de entrega; pagos recibidos por fecha de registro del cobro. '
+    st.caption('Ventas completadas por fecha de envío; pagos recibidos por fecha de registro del cobro. '
                'Un pago puede corresponder a otro período. No se suman.')
     sale, payment = 'Ventas completadas', 'Pagos recibidos'
     keys = ((sale, 'completed_sales'), (payment, 'payments_received'))
@@ -229,7 +220,7 @@ def profitability_view(periods, rows, *, compare):
         totals = report['totals']
         incomplete = report['completeness']['incomplete_order_items']
         if incomplete:
-            st.warning(f'{label}: hay {incomplete} pedidos entregados con líneas históricas incompletas. '
+            st.warning(f'{label}: hay {incomplete} pedidos enviados con líneas históricas incompletas. '
                        'No se muestran los costos directos ni la utilidad.')
         if totals['completed_orders'] or totals['operating_expenses'] or totals['cancellation_costs']:
             indicators.append([('Costos directos', totals['product_cost'] if not incomplete else None),
@@ -262,13 +253,9 @@ def product_labels(names, reports):
     return labels
 
 
-def ranked_products(report):
-    return sorted(report['by_product'].items(), key=lambda item: (-item[1]['quantity'], item[0]))[:10]
-
-
 def products_view(periods, rows, names):
     labels = product_labels(names, (report for _, _, _, report in periods))
-    st.caption('Unidades de pedidos entregados por fecha de entrega. Cero significa que no hay unidades '
+    st.caption('Unidades de pedidos enviados por fecha de envío. Cero significa que no hay unidades '
                'registradas en esa franja; no mide demanda insatisfecha. Los mapas comparten la misma escala.')
     peak = max((n for _, _, _, report in periods for n in report['sold_by_weekday_hour'].values()), default=1)
     for panel, (label, start, end, report) in period_panels(periods):
@@ -332,10 +319,9 @@ def statistics(service, start, end, report, names):
     category = st.radio('Vista de estadísticas', _CATEGORIES, horizontal=True, key=_CATEGORY_KEY)
     compare = st.checkbox('Comparar con el período anterior de igual duración', value=True, key=_COMPARE_KEY)
     periods = [('Seleccionado', start, end, report)]
-    duration = (end - start).days + 1
-    if compare and start.toordinal() > duration:
-        previous_end = start - timedelta(days=1)
-        previous_start = start - timedelta(days=duration)
+    previous = previous_period(start, end) if compare else None
+    if previous:
+        previous_start, previous_end = previous
         with st.spinner('Cargando período anterior…'):
             periods.append(('Anterior', previous_start, previous_end, service.report(previous_start, previous_end)))
     elif compare:
@@ -360,10 +346,6 @@ def statistics(service, start, end, report, names):
         st.info('No hay registros para esta vista en los períodos consultados.')
 
 
-COLLECTION_METHODS = {'efectivo': 'Efectivo', 'transferencia': 'Transferencia', 'MIXTO': 'Efectivo y transferencia',
-                      'sin método': 'Sin método'}
-
-
 def collections_view(service, start, end):
     """Outstanding money by method and day; payments are recorded from each order's detail."""
     with st.container(border=True):
@@ -378,10 +360,10 @@ def collections_view(service, start, end):
             st.info('No hay cobros pendientes en el período.')
             return
         metric_row([('Por cobrar en el período', cop(period['due'])), ('Pedidos', period['orders']),
-                    ('Ya entregados sin cobrar', cop(period['delivered_due'])),
+                    ('Ya enviados sin cobrar', cop(period['sent_due'])),
                     ('Con comprobante recibido', period['with_receipt'])])
-        if period['delivered_orders']:
-            st.warning(f"{period['delivered_orders']} pedidos ya entregados todavía no tienen el pago registrado.")
+        if period['sent_orders']:
+            st.warning(f"{period['sent_orders']} pedidos ya enviados todavía no tienen el pago registrado.")
         st.table(pd.DataFrame([{'Método': COLLECTION_METHODS.get(method, method), 'Pedidos': values['orders'],
                                 'Por cobrar': cop(values['due'])} for method, values in period['by_method'].items()]))
         with st.expander('Por día'):
@@ -441,7 +423,7 @@ def legacy_report(service, today, start, end, report, names, *, finance):
                 ('Ventas completadas (pedidos)', completed)])
     metric_row([(state_label(key), value) for key, value in states.items()])
     if incomplete:
-        st.warning(f'Hay {incomplete} pedidos entregados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.')
+        st.warning(f'Hay {incomplete} pedidos enviados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.')
     st.caption('Las utilidades dependen de los costos y gastos registrados. Un valor cero no demuestra que no existan gastos.')
     daily = [(day, m['completed_sales']) for day, m in report['by_date'].items() if m['completed_orders']]
     labels = product_labels(names, (report,))
@@ -449,8 +431,8 @@ def legacy_report(service, today, start, end, report, names, *, finance):
     report_charts(daily, states, products)
     if finance:
         st.subheader('Cancelaciones y reembolsos')
-        count = sum(states.values())
-        metric_row([('Tasa de cancelación de la cohorte', f"{states['CANCELADO'] / count:.1%}" if count else '—'),
+        rate = cancellation_rate(report)
+        metric_row([('Tasa de cancelación de la cohorte', f'{rate:.1%}' if rate is not None else '—'),
                     ('Valor de pedidos cancelados', cop(report['cancelled_value'])),
                     ('Pérdida: costos incurridos', cop(losses)), ('Reembolsos registrados', cop(totals['refunds']))])
         st.subheader('Horas de mayor demanda')

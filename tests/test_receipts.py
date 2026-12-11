@@ -229,7 +229,7 @@ def test_v3_database_migrates_to_v4_with_backup_and_keeps_data(env):
         db.execute('PRAGMA user_version = 3')
     initialize(env.path)
     with sqlite3.connect(env.path) as db:
-        assert db.execute('PRAGMA user_version').fetchone() == (4,)
+        assert db.execute('PRAGMA user_version').fetchone() == (5,)
         assert db.execute('SELECT count(*) FROM payment_receipts').fetchone() == (0,)
         assert db.execute('SELECT id FROM orders').fetchall() == [(order_id,)]
     backups = list(env.path.parent.glob(f'{env.path.name}.*.bak'))
@@ -242,7 +242,7 @@ def test_new_database_is_v4_with_receipts_table(tmp_path):
     path = tmp_path / 'new.sqlite3'
     initialize(path)
     with sqlite3.connect(path) as db:
-        assert db.execute('PRAGMA user_version').fetchone() == (4,)
+        assert db.execute('PRAGMA user_version').fetchone() == (5,)
         assert db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'payment_receipts'").fetchone()
 
 

@@ -15,14 +15,12 @@ STATES = {
     'EN_ESPERA': ('○', STATE_NAMES['EN_ESPERA'], '#AD3B0B'),
     'EN_PROCESO': ('◐', STATE_NAMES['EN_PROCESO'], '#2453A6'),
     'ENVIADO': ('→', STATE_NAMES['ENVIADO'], '#7041A6'),
-    'COMPLETADO': ('🟢', STATE_NAMES['COMPLETADO'], '#247047'),
     'CANCELADO': ('🔴', STATE_NAMES['CANCELADO'], '#A22E3B'),
     'BORRADOR': ('⚪', STATE_NAMES['BORRADOR'], '#5A5552'),
 }
 
-NEXT_ACTIONS = {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar en camino',
-                'ENVIADO': 'Marcar como entregado'}
-HISTORY_DEFAULT = ('COMPLETADO', 'CANCELADO')
+NEXT_ACTIONS = {'EN_ESPERA': 'Iniciar preparación', 'EN_PROCESO': 'Marcar como enviado'}
+HISTORY_DEFAULT = ('ENVIADO', 'CANCELADO')
 HISTORY_STATES = (*HISTORY_DEFAULT, 'BORRADOR', *ACTIVE_STATES)
 PENDING_VIEW = 'Solicitudes pendientes'
 ATTENTION_VIEW = 'Requieren atención'
@@ -241,7 +239,7 @@ def _payment_form(restaurant, order):
 def _transition_form(restaurant, order_id, status, next_status):
     with st.form(f'next-{order_id}-{status}'):
         st.caption(f'El pedido pasará a {state_label(next_status)}.' +
-                   (' Podrás consultarlo en Historial.' if next_status == 'COMPLETADO' else ''))
+                   (' Podrás consultarlo en Historial.' if next_status == 'ENVIADO' else ''))
         confirmed = st.checkbox('Confirmo el cambio de estado', key=f'confirm-next-{order_id}-{status}')
         if not st.form_submit_button(NEXT_ACTIONS[status], type='primary'):
             return
@@ -254,7 +252,7 @@ def _transition_form(restaurant, order_id, status, next_status):
             st.error('No se pudo avanzar. Actualizá y verificá el estado del pedido.')
         else:
             st.session_state.order_notice = 'Estado actualizado.'
-            if next_status == 'COMPLETADO':
+            if next_status == 'ENVIADO':
                 _close_detail()
             st.rerun()
 
@@ -265,7 +263,7 @@ def _cancellation_form(restaurant, order, request):
     if not allowed and not pending:
         return
     if not allowed:
-        st.info('No se puede cancelar un pedido en camino o entregado desde este panel. Es posible rechazar su solicitud.')
+        st.info('No se puede cancelar un pedido enviado desde este panel. Es posible rechazar su solicitud.')
     order_id = order['id']
     st.subheader('Gestionar cancelación')
     if pending:
@@ -381,9 +379,9 @@ def orders(path, page, export=None, *, expiry):
     active_board = view == 'Pedidos'
     pending = view == PENDING_VIEW
     if active_board:
-        st.caption('Desde la confirmación más antigua. Los entregados y cancelados están en Historial.')
+        st.caption('Desde la confirmación más antigua. Los enviados y cancelados están en Historial.')
     elif page == 'Historial':
-        st.caption('Por defecto se muestran los entregados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
+        st.caption('Por defecto se muestran los enviados y cancelados. El filtro de estados también permite consultar y exportar borradores y pedidos activos.')
         st.caption('El listado no muestra datos de contacto. Abrí el detalle de un pedido solo cuando lo necesites.')
 
     today = datetime.now(BOGOTA).date()
@@ -407,7 +405,7 @@ def orders(path, page, export=None, *, expiry):
     search = st.text_input('Buscar por número o nombre del cliente', max_chars=100,
                            key=f'{view}-search', **on_filter)
     if pending:
-        statuses = (*ACTIVE_STATES, 'COMPLETADO', 'CANCELADO')
+        statuses = (*ACTIVE_STATES, 'ENVIADO', 'CANCELADO')
     else:
         potential = ACTIVE_STATES if active_board else HISTORY_STATES
         default = ACTIVE_STATES if active_board else HISTORY_DEFAULT

@@ -17,13 +17,47 @@ TOOL_LABELS = {
     'patrones_de_compra': 'Patrones de compra y anomalías (Market Basket + z-score)',
     'resumen_mensual': 'Evolución mensual (SQLite)',
     'resumen_negocio': 'KPIs exactos del negocio (Analytics)',
+    'cobranza': 'Cobranza pendiente (Analytics)',
+    'productos': 'Productos, categorías y demanda (Analytics)',
+    'ventas_por_dia': 'Ventas y pagos por día (Analytics)',
+    'comparar_periodos': 'Comparación con el período anterior (Analytics)',
 }
 
 
-def _default_runner(path: Path, question: str) -> dict:
+@st.cache_resource(show_spinner=False, max_entries=4)
+def _assistant(path: str, model: str, base_url: str):
+    """Built once per database and model; the model client is created on the first question that needs it."""
     from app.agents.admin.mining_assistant import AdminMiningAssistant
 
-    return AdminMiningAssistant(path).ask(question)
+    return AdminMiningAssistant(path)
+
+
+def _default_runner(path: Path, question: str) -> dict:
+    return _assistant(str(path), os.getenv('POLLOSMART_OLLAMA_MODEL', ''),
+                      os.getenv('POLLOSMART_OLLAMA_URL', '')).ask(question)
+
+
+def _render_answer(entry: dict, key: str) -> None:
+    """Fixed order: direct answer, chart or big number, short detail, then period/unit/source/limit."""
+    st.markdown(_plain(entry['content']))
+    spec = entry.get('chart')
+    if spec and spec['kind'] == 'card':
+        from app.agents.admin.presentation import formatted
+
+        st.metric(spec['title'], formatted(spec['values'][0], spec['unit']))
+    elif spec:
+        from app.agents.admin.presentation import build_figure
+
+        st.plotly_chart(build_figure(spec), key=key,
+                        config={'displayModeBar': False, 'locale': 'es', 'responsive': True})
+    if entry.get('detail'):
+        st.markdown(_plain(entry['detail']))
+    if entry.get('footer'):
+        st.caption(_plain(entry['footer']))
+
+
+def _plain(text: str) -> str:
+    return text.replace('$', '\\$')  # Two peso amounts must not turn into a LaTeX formula.
 
 
 def _render_trace(trace: list[dict]) -> None:
@@ -56,11 +90,13 @@ def assistant(path: Path, *, runner=None) -> None:
                 st.session_state['assistant_pending'] = sample
                 st.rerun()
 
-    for entry in messages:
+    for index, entry in enumerate(messages):
         with st.chat_message(entry['role']):
-            st.markdown(entry['content'])
             if entry['role'] == 'assistant':
+                _render_answer(entry, f'assistant-chart-{index}')
                 _render_trace(entry.get('trace', []))
+            else:
+                st.markdown(entry['content'])
 
     typed = st.chat_input('Preguntale a PolloSmart sobre pronósticos, segmentos, ventas o patrones...')
     question = typed or st.session_state.pop('assistant_pending', None)
@@ -73,7 +109,7 @@ def assistant(path: Path, *, runner=None) -> None:
 
     execute = runner or _default_runner
     with st.chat_message('assistant'):
-        with st.spinner('Analizando los registros del restaurante...'):
+        with st.spinner('Estoy procesando tu consulta…'):
             try:
                 response = execute(path, question)
             except Exception:
@@ -84,9 +120,9 @@ def assistant(path: Path, *, runner=None) -> None:
                     ),
                     'trace': [],
                 }
-        answer = response.get('answer', '')
-        trace = response.get('trace', [])
-        st.markdown(answer)
-        _render_trace(trace)
+        entry = {'role': 'assistant', 'content': response.get('answer', ''), 'trace': response.get('trace', []),
+                 **{key: response[key] for key in ('chart', 'detail', 'footer') if response.get(key)}}
+        _render_answer(entry, f'assistant-chart-{len(messages)}')
+        _render_trace(entry['trace'])
 
-    messages.append({'role': 'assistant', 'content': answer, 'trace': trace})
+    messages.append(entry)

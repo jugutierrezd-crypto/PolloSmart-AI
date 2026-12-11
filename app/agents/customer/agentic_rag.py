@@ -11,7 +11,7 @@ Follows the course Agentic RAG pattern:
 import asyncio
 import hashlib
 import re
-import shutil
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -24,6 +24,10 @@ from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pydantic import BaseModel, Field
 
+from app.agents.guardrails import anchor
+from app.agents.guardrails.output import scrub
+from app.agents.runtime import AIUnavailable, Deadline, Limits, ai_slot, available_mb, deadline_callbacks
+
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PDF = ROOT / 'docs' / 'knowledge' / 'catalogo_y_politicas.pdf'
 DEFAULT_CHROMA_DIR = ROOT / 'data' / 'chroma_catalogo'
@@ -31,6 +35,9 @@ DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 DEFAULT_LLM_MODEL = 'qwen2.5:7b'
 DEFAULT_EMBED_MODEL = 'nomic-embed-text'
 OUT_OF_SCOPE_TOKEN = 'OUT_OF_SCOPE'
+STOPPED = 'Agent stopped'  # LangChain's output when it runs out of steps or time.
+BOT_TIMEOUT = 35  # Seconds, unless POLLOSMART_AI_TIMEOUT says otherwise.
+INDEX_TIMEOUT = 180  # The first embedding loads the model and the whole document: slower than a question.
 
 SYSTEM_PROMPT = (
     'Eres el asistente de atención al cliente de PolloSmart (restaurante de pollo asado a domicilio).\n'
@@ -119,7 +126,8 @@ class KnowledgeBase:
     def __init__(self, pdf_path: Path | str = DEFAULT_PDF, persist_dir: Path | str = DEFAULT_CHROMA_DIR, *,
                  embeddings=None, embed_model: str = DEFAULT_EMBED_MODEL, base_url: str = DEFAULT_OLLAMA_URL,
                  collection_name: str = 'pollosmart_catalogo_politicas',
-                 chunk_size: int = 600, chunk_overlap: int = 100):
+                 chunk_size: int = 600, chunk_overlap: int = 100, timeout: float = BOT_TIMEOUT,
+                 threads: int | None = None):
         self.pdf_path = Path(pdf_path)
         self.persist_dir = Path(persist_dir)
         self.collection_name = collection_name
@@ -127,44 +135,72 @@ class KnowledgeBase:
         self.chunk_overlap = chunk_overlap
         self.base_url = _validate_ollama_url(base_url)
         self.embed_model = embed_model
+        self.timeout = timeout
+        self.threads = Limits.from_env().threads if threads is None else threads
         self._embeddings = embeddings
         self._store = None
+        self._pages = None
+        self._lock = threading.Lock()
 
     def _get_embeddings(self):
         if self._embeddings is None:
-            self._embeddings = OllamaEmbeddings(model=self.embed_model, base_url=self.base_url)
+            self._embeddings = OllamaEmbeddings(model=self.embed_model, base_url=self.base_url,
+                                                num_thread=self.threads or None,
+                                                client_kwargs={'timeout': max(self.timeout, INDEX_TIMEOUT)})
         return self._embeddings
 
     def ensure_ready(self) -> Chroma:
         """Load persisted ChromaDB index or build/rebuild it when the PDF changed."""
-        if self._store is not None:
-            return self._store
+        if self._store is None:
+            with self._lock:
+                if self._store is None:
+                    self._store = self._open()
+        return self._store
+
+    def _load_pages(self):
+        if self._pages is None:
+            self._pages = PyPDFLoader(str(self.pdf_path)).load()
+        return self._pages
+
+    def section(self, title: str) -> str:
+        """One numbered section of the document, read without embeddings or any model."""
+        if not self.pdf_path.is_file():
+            return ''
+        text = '\n'.join(page.page_content for page in self._load_pages())
+        found = re.search(rf'^\d+\.\s*{re.escape(title)}[^\n]*\n(.*?)(?=^\d+\.\s|\Z)', text, re.M | re.S)
+        if not found:
+            return ''
+        joined = re.sub(r'(?<![.:])\n', ' ', found[1].strip())  # Undo the line wrapping of the PDF.
+        return scrub(joined).strip()
+
+    def _open(self) -> Chroma:
         if not self.pdf_path.is_file():
             raise FileNotFoundError(f'No se encontró el PDF de conocimiento: {self.pdf_path}')
         digest = _file_sha256(self.pdf_path)
         stamp_file = self.persist_dir / '.source.sha256'
         embeddings = self._get_embeddings()
         if stamp_file.is_file() and stamp_file.read_text(encoding='utf-8').strip() == digest:
-            self._store = Chroma(
+            return Chroma(
                 collection_name=self.collection_name,
                 embedding_function=embeddings,
                 persist_directory=str(self.persist_dir),
             )
-            return self._store
-        if self.persist_dir.exists():
-            shutil.rmtree(self.persist_dir)
+        # Empty the collection instead of deleting the folder: Chroma keeps its database open in this
+        # process, and removing it left every later attempt with a read-only database.
         self.persist_dir.mkdir(parents=True, exist_ok=True)
-        docs = PyPDFLoader(str(self.pdf_path)).load()
+        stamp_file.unlink(missing_ok=True)
+        docs = self._load_pages()
         splitter = RecursiveCharacterTextSplitter(chunk_size=self.chunk_size, chunk_overlap=self.chunk_overlap)
         chunks = splitter.split_documents(docs)
-        self._store = Chroma.from_documents(
-            documents=chunks,
-            embedding=embeddings,
+        store = Chroma(
             collection_name=self.collection_name,
+            embedding_function=embeddings,
             persist_directory=str(self.persist_dir),
         )
+        store.reset_collection()
+        store.add_documents(chunks)
         stamp_file.write_text(digest, encoding='utf-8')
-        return self._store
+        return store
 
     def search(self, query: str, k: int = 4) -> str:
         """Semantic top-k retrieval formatted with page citations."""
@@ -173,7 +209,7 @@ class KnowledgeBase:
         if not docs:
             return 'No se encontró información relevante en las políticas del restaurante.'
         return '\n\n'.join(
-            f"[Página {doc.metadata.get('page', 0) + 1}] {doc.page_content.strip()}"
+            f"[Página {doc.metadata.get('page', 0) + 1}] {scrub(doc.page_content).strip()}"
             for doc in docs
         )
 
@@ -201,22 +237,53 @@ class OllamaAgenticRAG:
 
     def __init__(self, knowledge_base: KnowledgeBase | None = None, *, model: str = DEFAULT_LLM_MODEL,
                  base_url: str = DEFAULT_OLLAMA_URL, temperature: float = 0.1,
-                 max_iterations: int = 4, timeout: float = 35.0, llm=None, executor_factory=None):
+                 max_iterations: int | None = None, timeout: float | None = None, llm=None,
+                 executor_factory=None, limits: Limits | None = None, memory=None, clock=None):
         self.base_url = _validate_ollama_url(base_url)
         self.model = model.strip()
         if not self.model:
             raise ValueError('El nombre del modelo de Ollama no puede estar vacío.')
         self.temperature = temperature
-        self.max_iterations = max_iterations
-        self.timeout = timeout
-        self.kb = knowledge_base or KnowledgeBase(base_url=self.base_url)
+        self.limits = limits or Limits.from_env(timeout=BOT_TIMEOUT)
+        self.max_iterations = min(max_iterations or self.limits.max_steps, 3)
+        self.timeout = timeout or self.limits.timeout
+        self.clock = clock
+        # A simulated model needs no free memory.
+        self.memory = memory or (available_mb if llm is None and executor_factory is None else None)
+        self.kb = knowledge_base or KnowledgeBase(base_url=self.base_url, timeout=self.timeout,
+                                                  threads=self.limits.threads)
         self._llm = llm
         self._executor_factory = executor_factory
 
     def _get_llm(self):
         if self._llm is None:
-            self._llm = ChatOllama(model=self.model, temperature=self.temperature, base_url=self.base_url)
+            self._llm = ChatOllama(model=self.model, temperature=self.temperature, base_url=self.base_url,
+                                   num_ctx=self.limits.context, num_predict=self.limits.max_tokens,
+                                   num_thread=self.limits.threads or None,
+                                   client_kwargs={'timeout': self.timeout})
         return self._llm
+
+    def opening_hours(self) -> str:
+        return self.kb.section('Horarios de Atención')
+
+    def _slot(self):
+        return ai_slot(self.limits.required_mb(self.model), memory=self.memory)
+
+    def _deadline(self) -> Deadline:
+        return Deadline(self.timeout, **({'clock': self.clock} if self.clock else {}))
+
+    def _run_agent(self, tools, prompt, payload: dict, deadline: Deadline) -> str:
+        """One bounded agent run; the model's final text, or '' when it ran out of steps."""
+        if self._executor_factory is not None:
+            result = self._executor_factory(tools, prompt).invoke(payload)
+        else:
+            agent = create_tool_calling_agent(self._get_llm(), tools, prompt)
+            executor = AgentExecutor(agent=agent, tools=tools, max_iterations=self.max_iterations,
+                                     max_execution_time=self.timeout, handle_parsing_errors=True)
+            result = executor.invoke(payload, config={'callbacks': deadline_callbacks(deadline)})
+        deadline.check()
+        text = str(result.get('output', '') if isinstance(result, dict) else result).strip()
+        return '' if text.startswith(STOPPED) else text
 
     def _build_tools(self, catalog: list[dict], proposal: dict):
         kb = self.kb
@@ -248,6 +315,10 @@ class OllamaAgenticRAG:
         return [buscar_politicas, consultar_carta_viva, proponer_producto]
 
     def _run_sync(self, message: str, instructions: tuple[str, ...], catalog: list[dict]) -> dict | None:
+        with self._slot():  # Held by this thread until the model really stops.
+            return self._interpret(message, instructions, catalog, self._deadline())
+
+    def _interpret(self, message, instructions, catalog, deadline) -> dict | None:
         proposal: dict = {}
         tools = self._build_tools(catalog, proposal)
         tool_names = tuple(t.name for t in tools)
@@ -255,7 +326,7 @@ class OllamaAgenticRAG:
         live_menu = _format_catalog(catalog)
         retrieved = self.kb.search(message, k=3)
         system_text = (
-            f'{SYSTEM_PROMPT}\n'
+            f'{SYSTEM_PROMPT}\n{anchor("cliente")}\n'
             f'FRAGMENTOS RECUPERADOS DEL PDF DEL RESTAURANTE (ChromaDB):\n{retrieved}\n\n'
             f'CARTA VIVA ACTUAL DE SQLITE (única fuente válida de productos, IDs y precios; '
             f'NO menciones ni inventes ningún otro producto o precio):\n{live_menu}\n\n'
@@ -266,14 +337,7 @@ class OllamaAgenticRAG:
             ('human', '{input}'),
             ('placeholder', '{agent_scratchpad}'),
         ])
-        if self._executor_factory is not None:
-            executor = self._executor_factory(tools, prompt)
-        else:
-            agent = create_tool_calling_agent(self._get_llm(), tools, prompt)
-            executor = AgentExecutor(agent=agent, tools=tools, max_iterations=self.max_iterations,
-                                     handle_parsing_errors=True)
-        result = executor.invoke({'system_context': system_text, 'input': message})
-        output = str(result.get('output', '') if isinstance(result, dict) else result).strip()
+        output = self._run_agent(tools, prompt, {'system_context': system_text, 'input': message}, deadline)
         if not output or re.search(rf'\b{OUT_OF_SCOPE_TOKEN}\b', output):
             return None
         if any(name in output for name in tool_names):
@@ -357,6 +421,10 @@ class OllamaAgenticRAG:
 
     def _run_conversational_sync(self, message: str, instructions: tuple[str, ...], catalog: list[dict],
                                  cart: dict | None, slots: dict) -> dict | None:
+        with self._slot():
+            return self._converse(message, instructions, catalog, cart, slots, self._deadline())
+
+    def _converse(self, message, instructions, catalog, cart, slots, deadline) -> dict | None:
         state = {'add': [], 'remove': [], 'slots': {}, 'proposal': None}
         tools = self._build_conversational_tools(catalog, state)
         tool_names = tuple(t.name for t in tools)
@@ -381,7 +449,7 @@ class OllamaAgenticRAG:
             if cart and cart.get('items') and missing else ''
         )
         system_text = (
-            f'{CONVERSATIONAL_SYSTEM_PROMPT}\n'
+            f'{CONVERSATIONAL_SYSTEM_PROMPT}\n{anchor("cliente")}\n'
             f'{turn_hint}\n'
             f'ESTADO ACTUAL DEL BORRADOR:\n'
             f'- Carrito actual: {cart_lines}\n'
@@ -396,18 +464,13 @@ class OllamaAgenticRAG:
             ('human', '{input}'),
             ('placeholder', '{agent_scratchpad}'),
         ])
-        if self._executor_factory is not None:
-            executor = self._executor_factory(tools, prompt)
-        else:
-            agent = create_tool_calling_agent(self._get_llm(), tools, prompt)
-            executor = AgentExecutor(agent=agent, tools=tools, max_iterations=5, handle_parsing_errors=True)
-        result = executor.invoke({'system_context': system_text, 'input': message})
-        output = str(result.get('output', '') if isinstance(result, dict) else result).strip()
+        output = self._run_agent(tools, prompt, {'system_context': system_text, 'input': message}, deadline)
         has_actions = bool(state['add'] or state['remove'] or state['slots'] or state['proposal'])
         if (not has_actions and self._executor_factory is None and cart and cart.get('items') and missing
                 and not re.search(rf'\b{OUT_OF_SCOPE_TOKEN}\b', output)):
             # Local 7B models occasionally answer in prose when the user supplies delivery slots without
             # mentioning products; run a fast schema-constrained structured extraction fallback.
+            deadline.check()
             try:
                 extractor = self._get_llm().with_structured_output(_ExtractedSlots)
                 extracted = extractor.invoke([

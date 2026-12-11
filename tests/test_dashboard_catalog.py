@@ -137,7 +137,7 @@ def complete_sale(path, monkeypatch, *, price, cost):
     cart = customer.add_product(order, product, 2)
     customer.confirm_order(order, 'a' * 32, cart,
                            ('Ana', '3000000000', 'Calle sintética', '', 'efectivo'))
-    for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+    for status in ('EN_PROCESO', 'ENVIADO'):
         restaurant.update_status(order, status, actor='administrador')
     day, = Analytics(path).report()['by_date']
     instant = datetime.fromisoformat(day + 'T12:00:00').replace(tzinfo=BOGOTA)

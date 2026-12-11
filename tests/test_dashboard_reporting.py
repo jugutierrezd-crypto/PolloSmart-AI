@@ -39,12 +39,12 @@ def reporting(tmp_path, monkeypatch):
         restaurant.add_product(number, product_id or product, quantity)
         restaurant.confirm_order(number)
         if completed:
-            for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+            for status in ('EN_PROCESO', 'ENVIADO'):
                 restaurant.update_status(number, status, actor='administrador')
         with transaction(path) as db:
             db.execute('UPDATE orders SET created_at = ? WHERE id = ?', (created, number))
             if completed:
-                db.execute("UPDATE order_history SET changed_at = ? WHERE order_id = ? AND new_status = 'COMPLETADO'",
+                db.execute("UPDATE order_history SET changed_at = ? WHERE order_id = ? AND new_status = 'ENVIADO'",
                            (completed, number))
         return number
 
@@ -213,7 +213,7 @@ def test_incomplete_historical_items_suppress_utility_and_chicken_precision(repo
     assert shown['Costos directos'] == 'Incompletos'
     assert all(shown[label] == '—' for label in ('Utilidad bruta', 'Utilidad neta estimada', 'Margen neto estimado', 'Pollos equivalentes'))
     assert values(app.warning) == [
-        'Hay 1 pedidos entregados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.',
+        'Hay 1 pedidos enviados con líneas ausentes o inconsistentes. La utilidad no puede calcularse por completo.',
     ]
     assert snapshot(path) == before
 
@@ -222,7 +222,7 @@ def test_completion_fallback_caption_and_bogota_creation_date(reporting):
     path, _, order = reporting
     legacy = order('legacy', created='2026-05-19 04:59:59', completed='2026-05-19 11:00:00')
     with transaction(path) as db:
-        db.execute("DELETE FROM order_history WHERE order_id = ? AND new_status = 'COMPLETADO'", (legacy,))
+        db.execute("DELETE FROM order_history WHERE order_id = ? AND new_status = 'ENVIADO'", (legacy,))
     before = snapshot(path)
     app = render(path, 'home(path, expiry=expiry)')
     assert metrics(app)['Ventas'] == '$\u00a012.345'
@@ -253,7 +253,7 @@ def test_history_filter_changes_discard_prepared_csv(reporting):
     prepare()
     app.multiselect(key='Historial-states').set_value(['CANCELADO']).run()
     assert not app.get('download_button')
-    app.multiselect(key='Historial-states').set_value(['COMPLETADO', 'CANCELADO']).run()
+    app.multiselect(key='Historial-states').set_value(['ENVIADO', 'CANCELADO']).run()
     assert not app.get('download_button')
     prepare()
     app.text_input(key='Historial-search').set_value('No coincide').run()
@@ -266,8 +266,8 @@ def test_history_filter_changes_discard_prepared_csv(reporting):
     assert not app.get('download_button')
     app.date_input(key='Historial-start').set_value(TODAY).run()
     assert not app.get('download_button')
-    assert Analytics(path).orders_csv(TODAY, TODAY, statuses=('COMPLETADO', 'CANCELADO')) == (
-        'created_date,status,subtotal,delivery_fee,discount,total\n2026-05-18,COMPLETADO,12345,0,0,12345\n'
+    assert Analytics(path).orders_csv(TODAY, TODAY, statuses=('ENVIADO', 'CANCELADO')) == (
+        'created_date,status,subtotal,delivery_fee,discount,total\n2026-05-18,ENVIADO,12345,0,0,12345\n'
     )
     assert snapshot(path) == before
 
@@ -290,9 +290,9 @@ def test_history_refresh_discards_prepared_csv_until_explicitly_prepared_again(r
         assert not app.exception and not app.error and not app.warning
 
     app.text_input(key='Historial-search').set_value('Cliente').run()
-    app.multiselect(key='Historial-states').set_value(['COMPLETADO']).run()
+    app.multiselect(key='Historial-states').set_value(['ENVIADO']).run()
     header = 'created_date,status,subtotal,delivery_fee,discount,total\n'
-    row = '2026-05-18,COMPLETADO,12345,0,0,12345\n'
+    row = '2026-05-18,ENVIADO,12345,0,0,12345\n'
     click('Preparar CSV sin datos personales')
     assert [button.proto.label for button in app.get('download_button')] == ['Descargar CSV']
     assert payloads == [header + row]
@@ -312,7 +312,7 @@ def test_history_refresh_discards_prepared_csv_until_explicitly_prepared_again(r
         f'Ver detalle · #{first}', f'Ver detalle · #{second}',
     }
     assert app.text_input(key='Historial-search').value == 'Cliente'
-    assert app.multiselect(key='Historial-states').value == ['COMPLETADO']
+    assert app.multiselect(key='Historial-states').value == ['ENVIADO']
     assert values(app.date_input) == [TODAY, TODAY]
     assert app.number_input(key='Historial-position').value == 1
     assert snapshot(path) == before
@@ -326,7 +326,7 @@ def test_history_refresh_discards_prepared_csv_until_explicitly_prepared_again(r
     assert [button.proto.label for button in app.get('download_button')] == ['Descargar CSV']
     received_header, *received_rows = payloads[-1].splitlines(keepends=True)
     assert received_header == header
-    assert sorted(received_rows) == [row, '2026-05-18,COMPLETADO,24690,0,0,24690\n']
+    assert sorted(received_rows) == [row, '2026-05-18,ENVIADO,24690,0,0,24690\n']
     assert len(payloads) == len(exports_before_refresh) + 1
     assert snapshot(path) == before
 
@@ -353,11 +353,11 @@ def test_history_manual_refresh_preserves_second_page_and_rebuilds_export(report
 
     monkeypatch.setattr(reports.st, 'download_button', capture)
     app.text_input(key='Historial-search').set_value('Cliente')
-    app.multiselect(key='Historial-states').set_value(['COMPLETADO']).run()
+    app.multiselect(key='Historial-states').set_value(['ENVIADO']).run()
     app.number_input(key='Historial-position').set_value(2).run()
     click('Preparar CSV sin datos personales')
     header = 'created_date,status,subtotal,delivery_fee,discount,total'
-    row = '2026-05-18,COMPLETADO,12345,0,0,12345'
+    row = '2026-05-18,ENVIADO,12345,0,0,12345'
     assert listing() == [f'open-{original[0]}']
     assert downloads == [[header, *([row] * 13)]]
     assert [button.proto.label for button in app.get('download_button')] == ['Descargar CSV']
@@ -368,7 +368,7 @@ def test_history_manual_refresh_preserves_second_page_and_rebuilds_export(report
     assert listing() == [f'open-{original[1]}', f'open-{original[0]}']
     assert app.number_input(key='Historial-position').value == 2
     assert app.text_input(key='Historial-search').value == 'Cliente'
-    assert app.multiselect(key='Historial-states').value == ['COMPLETADO']
+    assert app.multiselect(key='Historial-states').value == ['ENVIADO']
     assert values(app.date_input) == [TODAY, TODAY]
     assert not app.get('download_button') and len(downloads) == 1
     assert (snapshot(path), path.read_bytes()) == before
@@ -376,7 +376,7 @@ def test_history_manual_refresh_preserves_second_page_and_rebuilds_export(report
     click('Preparar CSV sin datos personales')
     assert [button.proto.label for button in app.get('download_button')] == ['Descargar CSV']
     assert len(downloads) == 2 and downloads[-1][0] == header
-    assert sorted(downloads[-1][1:]) == sorted([row] * 13 + ['2026-05-18,COMPLETADO,24690,0,0,24690'])
+    assert sorted(downloads[-1][1:]) == sorted([row] * 13 + ['2026-05-18,ENVIADO,24690,0,0,24690'])
     assert (snapshot(path), path.read_bytes()) == before
 
 

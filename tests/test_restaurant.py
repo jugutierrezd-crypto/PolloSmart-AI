@@ -66,7 +66,7 @@ class RestaurantTests(unittest.TestCase):
         self.assertEqual([o['id'] for o in service.current_orders()], [8, 10])
         self.assertEqual(service.available_products(), [])
         with sqlite3.connect(legacy) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (4,))
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (5,))
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
     def test_old_schema_requires_writer_then_concurrent_initializers_migrate_once(self):
@@ -108,7 +108,7 @@ class RestaurantTests(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         with closing(connect(backups[0])) as backup, closing(connect(legacy)) as db:
             self.assertEqual(backup.execute('PRAGMA user_version').fetchone(), (version,))
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (4,))
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (5,))
             self.assertEqual(db.execute('SELECT name FROM customers').fetchall(), [('Synthetic',)])
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
@@ -158,9 +158,9 @@ class RestaurantTests(unittest.TestCase):
         self.assertEqual(self.service.get_order(order_id)['status'], 'EN_ESPERA')
         with self.assertRaises(ValueError):
             self.service.update_status(order_id, 'EN_PROCESO', actor='cliente')
-        for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+        for status in ('EN_PROCESO', 'ENVIADO'):
             self.service.update_status(order_id, status, actor='administrador')
-        self.assertEqual(self.service.get_order(order_id)['status'], 'COMPLETADO')
+        self.assertEqual(self.service.get_order(order_id)['status'], 'ENVIADO')
 
     def test_invalid_status_is_atomic(self):
         order_id = self.order()
@@ -186,14 +186,14 @@ class RestaurantTests(unittest.TestCase):
         order_id = self.order()
         customer = self.service.get_order(order_id)['customer_id']
         self.service.confirm_order(order_id)
-        for status in ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+        for status in ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO'):
             if status != 'EN_ESPERA':
                 self.service.update_status(order_id, status, actor='administrador')
             before = self.service.get_order(order_id), self.service.history(order_id)
             with self.assertRaises(ValueError):
                 self.service.cancel_order(order_id, 'Motivo', 'cliente',
                                           customer_id=customer + (status == 'EN_ESPERA'))
-            if status in ('ENVIADO', 'COMPLETADO'):
+            if status == 'ENVIADO':
                 with self.assertRaises(ValueError):
                     self.service.cancel_order(order_id, 'Motivo', 'administrador')
             self.assertEqual((self.service.get_order(order_id), self.service.history(order_id)), before)

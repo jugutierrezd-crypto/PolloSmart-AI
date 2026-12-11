@@ -60,7 +60,7 @@ def evaluate_live_ollama(db_path: Path | str, *, pdf_path: Path | str = DEFAULT_
         return out
 
     customer_results = asyncio.run(_customer_checks())
-    admin = AdminMiningAssistant(db_path)
+    admin = AdminMiningAssistant(db_path, direct=False)  # This check is about the live model.
     admin_results = {}
     for key, prompt in (
         ('forecast_next_month', '¿Cuántos pedidos se esperan el siguiente mes de acuerdo a los registros?'),

@@ -93,7 +93,7 @@ class DataMiningService:
                         WHERE h.order_id = o.id AND h.new_status = 'EN_ESPERA'
                           AND h.old_status IS NOT NULL) AS confirmed_at,
                        (SELECT max(h.changed_at) FROM order_history h
-                        WHERE h.order_id = o.id AND h.new_status = 'COMPLETADO') AS completed_at,
+                        WHERE h.order_id = o.id AND h.new_status = 'ENVIADO') AS completed_at,
                        EXISTS (SELECT 1 FROM order_history h
                                WHERE h.order_id = o.id AND h.new_status = 'CANCELADO'
                                  AND h.old_status = 'BORRADOR') AS was_discarded,
@@ -118,7 +118,7 @@ class DataMiningService:
                 'is_weekend': placed.weekday() >= 4,
                 'hour': placed.hour,
                 'status': r['status'],
-                'completed_date': completed.date() if completed else (placed.date() if r['status'] == 'COMPLETADO' else None),
+                'completed_date': completed.date() if completed else (placed.date() if r['status'] == 'ENVIADO' else None),
                 'payment_method': r['payment_method'] or 'desconocido',
                 'payment_status': r['payment_status'],
                 'subtotal': int(r['subtotal']),
@@ -154,7 +154,7 @@ class DataMiningService:
 
         all_days = [first_day + timedelta(days=i) for i in range(span_days)]
         orders_by_day = df.groupby('date')['order_id'].count().to_dict()
-        completed_df = df[df['status'] == 'COMPLETADO']
+        completed_df = df[df['status'] == 'ENVIADO']
         sales_by_day = completed_df.groupby('completed_date')['total'].sum().to_dict() if not completed_df.empty else {}
 
         y_orders = np.asarray([float(orders_by_day.get(d, 0)) for d in all_days])

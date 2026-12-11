@@ -33,7 +33,8 @@ def test_dashboard_auth_gate_and_navigation(monkeypatch, tmp_path):
     app.text_input[0].set_value(PASSWORD)
     app.button[0].click().run()
     assert not app.exception
-    pages = ['Inicio', 'Pedidos', 'Productos', 'Estadísticas', 'Historial', 'Asistente IA']
+    # Estadísticas is hidden by default (POLLOSMART_SHOW_STATISTICS); see test_statistics_flag.py.
+    pages = ['Inicio', 'Pedidos', 'Productos', 'Historial', 'Asistente IA']
     assert app.sidebar.radio[0].options == pages
     for page in pages[1:]:
         app.sidebar.radio[0].set_value(page).run()
@@ -89,9 +90,8 @@ def test_shift_overview_filters_and_private_details(monkeypatch, tmp_path):
     draft = create('test-draft', confirmed=False)
     for number in (pending, sent, sold):
         service.update_status(number, 'EN_PROCESO', actor='administrador')
-    for number in (sent, sold):
+    for number in (sold,):
         service.update_status(number, 'ENVIADO', actor='administrador')
-    service.update_status(sold, 'COMPLETADO', actor='administrador')
     CustomerOrders(service, 0).cancel(123, pending, 'Motivo privado')
     with transaction(db) as connection:
         connection.execute("UPDATE order_history SET changed_at = datetime('now', '-10 minutes') "
@@ -134,11 +134,11 @@ def test_shift_overview_filters_and_private_details(monkeypatch, tmp_path):
     app.sidebar.radio(key='navigation').set_value('Historial').run()
     assert [b.key for b in app.button if b.key and b.key.startswith('open-')] == [f'open-{sold}']
     history_states = app.multiselect(key='Historial-states')
-    assert history_states.value == ['COMPLETADO', 'CANCELADO']
-    assert history_states.options == ['Entregado', 'Cancelado', 'Sin confirmar', 'En espera', 'En preparación', 'En camino']
+    assert history_states.value == ['ENVIADO', 'CANCELADO']
+    assert history_states.options == ['Enviado', 'Cancelado', 'Sin confirmar', 'En espera', 'En preparación']
     history_states.set_value(['EN_ESPERA', 'EN_PROCESO', 'ENVIADO']).run()
     assert {b.key for b in app.button if b.key and b.key.startswith('open-')} == {
-        f'open-{number}' for number in (old_waiting, waiting, pending, sent)}
+        f'open-{number}' for number in (old_waiting, waiting, pending, sent, sold)}
     next(button for button in app.button if button.label == 'Preparar CSV sin datos personales').click().run()
     assert not app.exception and app.get('download_button')[0].proto.label == 'Descargar CSV'
     app.multiselect(key='Historial-states').set_value(['BORRADOR']).run()
@@ -335,7 +335,7 @@ def test_telegram_checkout_is_visible_with_local_date_and_search(tmp_path):
 
     asyncio.run(order())
     today = datetime.now(ZoneInfo('America/Bogota')).date()
-    scope = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO')
+    scope = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')
     rows, more = order_page(db, today, today, statuses=scope, search='ÓSCAR')
     assert not more and [(r['display_name'], r['total'], r['status']) for r in rows] == [('Óscar', 83000, 'EN_ESPERA')]
     assert rows[0]['items'][0]['quantity'] == 2

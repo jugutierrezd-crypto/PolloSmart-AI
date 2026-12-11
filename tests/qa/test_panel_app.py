@@ -2,7 +2,8 @@
 import pytest
 
 pytestmark = pytest.mark.qa
-PAGES = ['Inicio', 'Pedidos', 'Productos', 'Estadísticas', 'Historial', 'Asistente IA']
+# Estadísticas is hidden by default (POLLOSMART_SHOW_STATISTICS); see tests/test_statistics_flag.py.
+PAGES = ['Inicio', 'Pedidos', 'Productos', 'Historial', 'Asistente IA']
 
 
 # --- Inicio de sesión y bloqueo sin sesión (6) ---

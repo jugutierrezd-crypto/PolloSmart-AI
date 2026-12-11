@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import mkstemp
 
 DEFAULT_DB = Path(__file__).resolve().parents[2] / 'data' / 'pollosmart.sqlite3'
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MENU = (
     ('whole', 'Pollo entero', 'Una pieza entera', 'Pollos', 39000, 23000, 4),
     ('half', 'Medio pollo', 'Media pieza', 'Pollos', 22000, 12000, 2),
@@ -77,13 +77,17 @@ def initialize(path):
         if version == SCHEMA_VERSION:
             return
         receipts = Path(__file__).with_name('migration_receipts.sql').read_text(encoding='utf-8')
-        if version == 3:  # Only the receipts table is new in v4.
+        if version in (1, 2, 3, 4):
             backup_before_migration(path)
+            _merge_closed_into_sent(db)  # v5 data step; must precede any copy into the new orders CHECK.
+        if version == 4:
+            pass
+        elif version == 3:  # Only the receipts table is new in v4.
+            _apply_script(db, receipts)
         else:
             _migrate_to_v3(db, path, version)
-        for statement in receipts.split(';'):
-            if statement.strip():
-                db.execute(statement)
+            _apply_script(db, receipts)
+        _finish_v5(db)
         if db.execute('PRAGMA foreign_key_check').fetchone():
             raise ValueError('Database upgrade failed foreign key validation')
         db.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
@@ -95,7 +99,6 @@ def _migrate_to_v3(db, path, version):
     statements = [stmt.strip() for stmt in schema.split(';') if stmt.strip()]
     migration = Path(__file__).with_name('migration_admin.sql').read_text(encoding='utf-8')
     if version in (1, 2):
-        backup_before_migration(path)
         if version == 1:
             migrate_v1(db, statements)
     elif version == 0 and not db.execute(
@@ -111,6 +114,41 @@ def _migrate_to_v3(db, path, version):
     for statement in migration.split(';'):
         if statement.strip():
             db.execute(statement)
+
+
+def _apply_script(db, script):
+    for statement in script.split(';'):
+        if statement.strip():
+            db.execute(statement)
+
+
+def _merge_closed_into_sent(db):
+    """v5: «ENVIADO» is the last state. Former closed orders become ENVIADO and keep their closing date.
+
+    The old ENVIADO history row is dropped and the closing row is relabelled, so every order has a
+    single move to ENVIADO and the sales date (the closing date) does not change.
+    """
+    db.execute("""DELETE FROM order_history WHERE new_status = 'ENVIADO'
+                  AND order_id IN (SELECT id FROM orders WHERE status = 'COMPLETADO')""")
+    db.execute("""UPDATE order_history SET old_status = 'EN_PROCESO', new_status = 'ENVIADO'
+                  WHERE new_status = 'COMPLETADO'""")
+    db.execute("UPDATE orders SET status = 'ENVIADO' WHERE status = 'COMPLETADO'")
+
+
+def _finish_v5(db):
+    """Drop unsent closing notices and rebuild orders whose CHECK still accepts COMPLETADO."""
+    db.execute("DELETE FROM telegram_outbox WHERE event = 'COMPLETADO' AND sent_at IS NULL")
+    sql = db.execute("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'orders'").fetchone()[0]
+    if 'COMPLETADO' not in sql:
+        return
+    schema = Path(__file__).with_name('schema.sql').read_text(encoding='utf-8')
+    create = next(stmt.strip() for stmt in schema.split(';')
+                  if stmt.strip().startswith('CREATE TABLE IF NOT EXISTS orders ('))
+    columns = ', '.join(row['name'] for row in db.execute('PRAGMA table_info(orders)'))
+    db.execute(create.replace('IF NOT EXISTS orders (', 'orders_v5 (', 1))
+    db.execute(f'INSERT INTO orders_v5 ({columns}) SELECT {columns} FROM orders')
+    db.execute('DROP TABLE orders')
+    db.execute('ALTER TABLE orders_v5 RENAME TO orders')
 
 
 def migrate_v1(db, statements):

@@ -280,7 +280,6 @@ class Demo:
             if outcome != 'EN_PROCESO':
                 advance('ENVIADO', 15, 30)
             if outcome == 'completed':
-                advance('COMPLETADO', 15, 35)
                 due = total - paid
                 if due and (method == 'efectivo' and rng.random() < 0.95 or paid):
                     self.pay(order, method, due, clock, events)
@@ -379,7 +378,7 @@ def seed(path, *, days=30, seed_value=2026, end=None, now=None, weekday_orders=1
         demo.restaurant.register_expense(day.isoformat(), 'Insumos', f'{MARK}: compra de insumos del día',
                                          int(daily_expense * rng.uniform(0.8, 1.2)))
 
-    # Current shift: every active state, a new and a delayed order, and a pending cancellation request.
+    # Current shift: every state up to sent, a new and a delayed order, and a pending cancellation request.
     shift = [(4, 'EN_ESPERA'), (9, 'EN_ESPERA'), (35, 'EN_ESPERA'), (50, 'EN_PROCESO'), (65, 'request_pending'),
              (80, 'ENVIADO'), (100, 'ENVIADO'), (120, 'EN_PROCESO'), (150, 'completed')][:max(active, 0)]
     for minutes, outcome in shift:

@@ -19,8 +19,8 @@ from scripts import verify_demo
 from scripts.seed_demo import seed
 
 pytestmark = pytest.mark.qa
-STATES = ('BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO', 'CANCELADO')
-FLOW = ('EN_PROCESO', 'ENVIADO', 'COMPLETADO')
+STATES = ('BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'CANCELADO')
+FLOW = ('EN_PROCESO', 'ENVIADO')
 MONTH_END = date(2026, 11, 30)
 
 
@@ -177,15 +177,15 @@ def test_tracking_is_private_between_customers(env):
 
 def test_notifications_are_unique_per_state_and_delivered_in_order(env):
     order_id = env.chat().order()
-    advance(env, order_id, 'COMPLETADO')
+    advance(env, order_id, 'ENVIADO')
     sent = []
 
     async def send_message(*, chat_id, text):
         sent.append((chat_id, text))
     asyncio.run(deliver_pending(env.path, send_message))
     asyncio.run(deliver_pending(env.path, send_message))  # Second pass: nothing new.
-    assert [text.split(' · ')[1].startswith(icon) for (_, text), icon in zip(sent, ('👨', '🛵', '✅'))] == [True] * 3
-    assert len(sent) == 3
+    assert [text.split(' · ')[1].startswith(icon) for (_, text), icon in zip(sent, ('👨', '🛵'))] == [True] * 2
+    assert len(sent) == 2
     assert all(chat_id == 123 for chat_id, _ in sent)
 
 
@@ -225,7 +225,7 @@ def test_transition_matrix_only_allows_next_state(env, subtests):
                                     if current in FLOW else 3100 + STATES.index(target)).order()
                 if current in FLOW:
                     advance(env, order_id, current)
-                allowed = {'EN_ESPERA': 'EN_PROCESO', 'EN_PROCESO': 'ENVIADO', 'ENVIADO': 'COMPLETADO'}.get(current)
+                allowed = {'EN_ESPERA': 'EN_PROCESO', 'EN_PROCESO': 'ENVIADO'}.get(current)
                 if target == allowed:
                     env.restaurant.update_status(order_id, target, actor='administrador')
                     assert env.restaurant.get_order(order_id)['status'] == target
@@ -245,8 +245,7 @@ def test_only_admin_can_advance(env):
 @pytest.mark.parametrize('status, expected', [
     ('EN_ESPERA', 'Pedido cancelado.'),
     ('EN_PROCESO', 'Solicitud registrada. El restaurante debe aprobarla.'),
-    ('ENVIADO', 'Solicitud registrada para gestión especial del restaurante. El pedido sigue enviado.'),
-    ('COMPLETADO', 'Ese pedido no se puede cancelar directamente.')])
+    ('ENVIADO', 'Tu pedido ya fue enviado y no se puede cancelar desde el bot. Comunicate con el restaurante.')])
 def test_customer_cancellation_by_state(env, status, expected):
     chat = env.chat()
     order_id = chat.order()
@@ -439,12 +438,13 @@ def test_sold_out_does_not_alter_confirmed_orders(env):
 
 # --- Panel (AppTest sobre dashboard/main.py) -------------------------------------------------------------------
 
-def test_panel_pages_load_with_orders_in_every_state(env, panel, subtests):
+def test_panel_pages_load_with_orders_in_every_state(env, panel, subtests, monkeypatch):
+    monkeypatch.setenv('POLLOSMART_SHOW_STATISTICS', '1')  # Hidden by default; keep covering it here.
     chat = env.chat()
     ids = [chat.order() for _ in range(4)]
     advance(env, ids[1], 'EN_PROCESO')
     advance(env, ids[2], 'ENVIADO')
-    advance(env, ids[3], 'COMPLETADO')
+    advance(env, ids[3], 'ENVIADO')
     app = panel()
     for page in app.sidebar.radio[0].options:
         with subtests.test(page=page):
@@ -469,7 +469,7 @@ def test_panel_board_shows_payment_line(env, panel):
 def test_report_counts_only_completed_sales(env):
     chat = env.chat()
     done, waiting = chat.order(), chat.order('1 pollo entero')
-    advance(env, done, 'COMPLETADO')
+    advance(env, done, 'ENVIADO')
     today = datetime.now(BOGOTA).date()
     totals = Analytics(env.path).report(today, today)['totals']
     assert (totals['completed_orders'], totals['completed_sales']) == (1, 83000)
@@ -526,7 +526,7 @@ def test_month_report_and_pages_are_fast(month):
     start = MONTH_END - timedelta(days=29)
     begin = perf_counter()
     Analytics(month).report(start, MONTH_END)
-    order_page(month, start, MONTH_END, statuses=('COMPLETADO', 'CANCELADO'), offset=600, size=40)
+    order_page(month, start, MONTH_END, statuses=('ENVIADO', 'CANCELADO'), offset=600, size=40)
     assert perf_counter() - begin < 2
 
 
@@ -536,7 +536,8 @@ def test_month_alerts(month):
     assert total >= 2 and new_order_count(month, now, 15) >= 2
 
 
-def test_month_panel_loads(month, panel, subtests):
+def test_month_panel_loads(month, panel, subtests, monkeypatch):
+    monkeypatch.setenv('POLLOSMART_SHOW_STATISTICS', '1')  # Hidden by default; keep covering it here.
     app = panel(db=month)
     for page in app.sidebar.radio[0].options:
         with subtests.test(page=page):
@@ -625,7 +626,7 @@ def test_drafts_are_not_new_orders(env):
 
 def test_aggregate_and_statistics_csv_have_no_personal_data(env):
     order_id = env.chat().order(name='Zoe Privada')
-    advance(env, order_id, 'COMPLETADO')
+    advance(env, order_id, 'ENVIADO')
     service = Analytics(env.path)
     content = service.aggregate_csv() + service.statistics_csv('Ventas', [('Seleccionado', '', '', 's', 'g', 'i', 'COP',
                                                                             1)])

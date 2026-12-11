@@ -71,7 +71,7 @@ SECTIONS = (
         '5. Métodos de Pago y Comprobantes',
         (
             'Aceptamos dos modalidades: Efectivo (se paga al recibir el domicilio) y Transferencia bancaria '
-            '(Bancolombia o Nequi según los datos vigentes entregados al confirmar el pedido).',
+            '(Bancolombia o Nequi según los datos vigentes que se muestran al confirmar el pedido).',
             'El bot nunca cobra automáticamente ni procesa tarjetas en el chat. Todo pedido confirmado '
             'ingresa como pago pendiente hasta que el restaurante verifica la recepción del dinero.',
             'Si se elige transferencia, el cliente puede enviar la foto o PDF del comprobante directamente '
@@ -82,12 +82,14 @@ SECTIONS = (
         '6. Estados del Pedido y Política de Cancelaciones',
         (
             'Todo pedido sigue el flujo: Borrador (carrito sin confirmar) -> En espera (confirmado por el '
-            'cliente) -> En preparación (aceptado por cocina) -> En camino (despachado) -> Entregado.',
+            'cliente) -> En preparación (aceptado por cocina) -> Enviado (despachado). Enviado es el '
+            'último estado.',
             'El avance puede consultarse en cualquier momento con /estado o preguntando cómo va el pedido.',
             'Cancelaciones: un borrador se puede descartar libremente. Un pedido En espera puede ser '
-            'cancelado directamente por el cliente titular. Si ya está En preparación o En camino, el '
-            'cliente envía una solicitud de cancelación con motivo y el administrador decide su aprobación '
-            'según el avance de cocina. Un pedido Entregado no se puede cancelar.',
+            'cancelado directamente por el cliente titular. Si ya está En preparación, el cliente envía '
+            'una solicitud de cancelación con motivo (una por pedido) y el administrador decide si la '
+            'aprueba o la rechaza. Un pedido Enviado no se puede cancelar desde el bot: el cliente debe '
+            'comunicarse con el restaurante.',
             'Descuentos y promociones: el bot no aplica cupones arbitrarios ni modifica precios de la carta.',
         ),
     ),

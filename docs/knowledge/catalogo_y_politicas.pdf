@@ -137,7 +137,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
 endobj
 7 0 obj
-<< /Length 2605 >>
+<< /Length 2610 >>
 stream
 BT
 50 780 Td
@@ -250,7 +250,7 @@ BT
 (Aceptamos dos modalidades: Efectivo \(se paga al recibir el domicilio\) y Transferencia) Tj
 0 -15 Td
 /F1 10 Tf
-(bancaria \(Bancolombia o Nequi según los datos vigentes entregados al confirmar el) Tj
+(bancaria \(Bancolombia o Nequi según los datos vigentes que se muestran al confirmar el) Tj
 0 -15 Td
 /F1 10 Tf
 (pedido\).) Tj
@@ -264,7 +264,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
 endobj
 9 0 obj
-<< /Length 1724 >>
+<< /Length 1815 >>
 stream
 BT
 50 780 Td
@@ -301,10 +301,10 @@ BT
 (Todo pedido sigue el flujo: Borrador \(carrito sin confirmar\) -> En espera \(confirmado) Tj
 0 -15 Td
 /F1 10 Tf
-(por el cliente\) -> En preparación \(aceptado por cocina\) -> En camino \(despachado\) ->) Tj
+(por el cliente\) -> En preparación \(aceptado por cocina\) -> Enviado \(despachado\). Enviado) Tj
 0 -15 Td
 /F1 10 Tf
-(Entregado.) Tj
+(es el último estado.) Tj
 0 -15 Td
 /F1 10 Tf
 0 -15 Td
@@ -320,13 +320,16 @@ BT
 (Cancelaciones: un borrador se puede descartar libremente. Un pedido En espera puede ser) Tj
 0 -15 Td
 /F1 10 Tf
-(cancelado directamente por el cliente titular. Si ya está En preparación o En camino, el) Tj
+(cancelado directamente por el cliente titular. Si ya está En preparación, el cliente) Tj
 0 -15 Td
 /F1 10 Tf
-(cliente envía una solicitud de cancelación con motivo y el administrador decide su) Tj
+(envía una solicitud de cancelación con motivo \(una por pedido\) y el administrador decide) Tj
 0 -15 Td
 /F1 10 Tf
-(aprobación según el avance de cocina. Un pedido Entregado no se puede cancelar.) Tj
+(si la aprueba o la rechaza. Un pedido Enviado no se puede cancelar desde el bot: el) Tj
+0 -15 Td
+/F1 10 Tf
+(cliente debe comunicarse con el restaurante.) Tj
 0 -15 Td
 /F1 10 Tf
 0 -15 Td
@@ -354,11 +357,11 @@ xref
 0000000327 00000 n 
 0000003046 00000 n 
 0000003182 00000 n 
-0000005839 00000 n 
-0000005975 00000 n 
-0000007751 00000 n 
+0000005844 00000 n 
+0000005980 00000 n 
+0000007847 00000 n 
 trailer
 << /Size 11 /Root 1 0 R >>
 startxref
-7888
+7984
 %%EOF

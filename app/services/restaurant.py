@@ -5,7 +5,7 @@ from pathlib import Path
 from app.database.sqlite import transaction
 from app.services.notifications import enqueue_order_event
 
-NEXT_STATUS = {'EN_ESPERA': 'EN_PROCESO', 'EN_PROCESO': 'ENVIADO', 'ENVIADO': 'COMPLETADO'}
+NEXT_STATUS = {'EN_ESPERA': 'EN_PROCESO', 'EN_PROCESO': 'ENVIADO'}
 
 
 def integer(value, minimum=0):
@@ -182,7 +182,7 @@ class Restaurant:
     def current_orders(self):
         with transaction(self.path, write=False) as db:
             return [dict(row) for row in db.execute('''SELECT * FROM orders
-                    WHERE status IN ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO') ORDER BY id''')]
+                    WHERE status IN ('EN_ESPERA', 'EN_PROCESO') ORDER BY id''')]
 
     def history(self, order_id):
         with transaction(self.path, write=False) as db:

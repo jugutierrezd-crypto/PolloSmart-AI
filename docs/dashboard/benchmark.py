@@ -26,7 +26,7 @@ from dashboard.order_queries import ACTIVE_STATES, attention_orders, order_page
 
 FIRST = date(2025, 1, 1)
 LAST = date(2025, 1, 10)
-HISTORY = ('COMPLETADO', 'CANCELADO')  # Default Historial filter.
+HISTORY = ('ENVIADO', 'CANCELADO')  # Default Historial filter.
 PAGE_SIZE = 12
 LOCK_TIMEOUT_MS = 50
 
@@ -42,21 +42,21 @@ def seed(path):
         db.executemany("""INSERT INTO orders
             (id,customer_id,request_key,address,created_at,subtotal,delivery_fee,discount,status)
             VALUES (?,1,?,'Synthetic',?,42000,0,0,?)""",
-            ((n, str(n), stamp, 'EN_ESPERA' if n % 2 else 'COMPLETADO') for n in range(1, 10_001)))
+            ((n, str(n), stamp, 'EN_ESPERA' if n % 2 else 'ENVIADO') for n in range(1, 10_001)))
         db.executemany("""INSERT INTO order_items
             (order_id,product_id,quantity,unit_price,unit_cost,chicken_quarters)
             VALUES (?,1,1,42000,20000,4)""", ((n,) for n in range(1, 10_001)))
         db.executemany("""INSERT INTO order_history (order_id,old_status,new_status,changed_at,actor)
             VALUES (?,'BORRADOR','EN_ESPERA',?,'cliente')""", ((n, stamp) for n in range(1, 10_001)))
         db.executemany("""INSERT INTO order_history (order_id,old_status,new_status,changed_at,actor)
-            VALUES (?,'ENVIADO','COMPLETADO',?,'administrador')""", ((n, stamp) for n in range(2, 10_001, 2)))
+            VALUES (?,'EN_PROCESO','ENVIADO',?,'administrador')""", ((n, stamp) for n in range(2, 10_001, 2)))
     return now.astimezone(ZoneInfo('America/Bogota')).date()
 
 
 def seed_mixed(path):
     initialize(path)
     # Assign contiguous ID blocks to states and interleave ten Bogotá dates in each.
-    blocks = zip((*ACTIVE_STATES, *HISTORY), (5_000, 50, 50, 2_500, 2_400), strict=True)
+    blocks = zip((*ACTIVE_STATES, *HISTORY), (5_000, 50, 2_550, 2_400), strict=True)
     orders, events, cancellations = [], [], []
     order_id = 0
     for status, count in blocks:
@@ -66,7 +66,7 @@ def seed_mixed(path):
             orders.append((order_id, str(order_id), f'{day} 12:00:00', status,
                            'Synthetic-private-address', 'Synthetic-private-name',
                            'Synthetic-private-phone', 'Synthetic-private-note'))
-            progress = (*ACTIVE_STATES, 'COMPLETADO')
+            progress = (*ACTIVE_STATES, 'ENVIADO')
             states = (('EN_ESPERA', 'CANCELADO') if status == 'CANCELADO'
                       else progress[:progress.index(status) + 1])
             for hour, (old, new) in enumerate(zip(('BORRADOR', *states), states), start=12):
@@ -110,7 +110,7 @@ def active_board_refresh(path, today, statuses):
 
 
 def validate_active_board_refresh(result):
-    if len(result) != 3 or result[1:] != (([], False), ([], False)):
+    if len(result) != 2 or result[1:] != (([], False),):
         return False
     rows, more = result[0]
     # The seed gives every waiting order the same timestamp and an odd ID.
@@ -122,7 +122,7 @@ def run_legacy():
         path = Path(directory) / 'benchmark.sqlite3'
         today = seed(path)
         print(f'Python {sys.version.split()[0]}, SQLite {sqlite3.sqlite_version}, 10,000 orders, warmup=1, runs=25')
-        active = ('EN_ESPERA', 'EN_PROCESO', 'ENVIADO')
+        active = ('EN_ESPERA', 'EN_PROCESO')
         measure('Active first page', lambda: order_page(path, today, today, statuses=active),
                 lambda result: bool(result[0]) and result[1])
         measure('Active search without a match',
@@ -130,7 +130,7 @@ def run_legacy():
                 lambda result: result == ([], False))
         measure('Today report', lambda: Analytics(path).report(today, today),
                 lambda report: report['totals']['completed_orders'] == 5_000)
-        measure('Active board refresh (three columns, first page)',
+        measure('Active board refresh (two columns, first page)',
                 lambda: active_board_refresh(path, today, active), validate_active_board_refresh)
 
 
@@ -186,7 +186,7 @@ def migration_matches(path):
     if len(backups) != 1:
         return False
     with closing(sqlite3.connect(path)) as db, closing(sqlite3.connect(backups[0])) as backup:
-        return (db.execute('PRAGMA user_version').fetchone() == (4,)
+        return (db.execute('PRAGMA user_version').fetchone() == (5,)
                 and backup.execute('PRAGMA user_version').fetchone() == (2,)
                 and db.execute('SELECT sku, price FROM products').fetchall() == [('synthetic', 41000)]
                 and db.execute('PRAGMA foreign_key_check').fetchall() == [])
@@ -206,10 +206,10 @@ def run_migration():
 
 def report_matches(report, day):
     return (list(report['by_date']) == [day.isoformat()]
-            and report['by_state'] == dict(zip((*ACTIVE_STATES, *HISTORY), (500, 5, 5, 250, 240), strict=True))
-            and report['totals']['completed_orders'] == 250
-            and report['totals']['completed_sales'] == 10_500_000
-            and report['totals']['product_cost'] == 5_000_000
+            and report['by_state'] == dict(zip((*ACTIVE_STATES, *HISTORY), (500, 5, 255, 240), strict=True))
+            and report['totals']['completed_orders'] == 255
+            and report['totals']['completed_sales'] == 10_710_000
+            and report['totals']['product_cost'] == 5_100_000
             and report['cancellation_count'] == 240
             and report['completeness']['completion_date_fallbacks'] == 0)
 
@@ -221,7 +221,7 @@ def csv_matches(result):
     expected = [['created_date', 'status', 'subtotal', 'delivery_fee', 'discount', 'total']]
     for offset in range(10):
         day = (FIRST + timedelta(days=offset)).isoformat()
-        for status, count in zip(HISTORY, (250, 240), strict=True):
+        for status, count in zip(HISTORY, (255, 240), strict=True):
             expected.extend([[day, status, '42000', '0', '0', '42000']] * count)
     return rows == expected
 
@@ -269,8 +269,7 @@ def run_mixed(path, *, ready_lock_expected=sqlite3.SQLITE_BUSY):
 
     lanes = tuple(partial(lane, status) for status in ACTIVE_STATES)
     lane_ids = (range(1, 121, 10),
-                (5001, 5011, 5021, 5031, 5041, 5002, 5012, 5022, 5032, 5042, 5003, 5013),
-                (5051, 5061, 5071, 5081, 5091, 5052, 5062, 5072, 5082, 5092, 5053, 5063))
+                (5001, 5011, 5021, 5031, 5041, 5002, 5012, 5022, 5032, 5042, 5003, 5013))
     hit = partial(lane, 'EN_ESPERA', '#000123')
     miss = partial(lane, 'EN_ESPERA', 'No such synthetic name')
 
@@ -286,15 +285,15 @@ def run_mixed(path, *, ready_lock_expected=sqlite3.SQLITE_BUSY):
     def narrow_reports(days):
         return tuple(service.report(day, day) for day in days)
 
-    measure('Mixed | Active first page (three lanes)', lambda: tuple(run() for run in lanes),
-            lambda result: result is not None and len(result) == 3
+    measure('Mixed | Active first page (two lanes)', lambda: tuple(run() for run in lanes),
+            lambda result: result is not None and len(result) == 2
             and all(page_matches(page, ids, True) for page, ids in zip(result, lane_ids, strict=True)))
     measure('Mixed | Active ID hit', hit, lambda result: page_matches(result, (123,), False))
     measure('Mixed | Active name miss', miss, lambda result: result == ([], False))
     measure('Mixed | History page 1', history_first,
             lambda result: page_matches(result, range(10000, 9880, -10), True))
     measure('Mixed | History page 400', history_deep,
-            lambda result: page_matches(result, range(6211, 6091, -10), True))
+            lambda result: page_matches(result, range(6661, 6541, -10), True))
     measure('Mixed | Overdue attention (exact total + first 5 of 5000)', attention,
             lambda result: result is not None and result[1] == 5000
             and tuple(row['id'] for row in result[0]) == first_attention_ids
@@ -308,7 +307,7 @@ def run_mixed(path, *, ready_lock_expected=sqlite3.SQLITE_BUSY):
         measure(f'Mixed | Statistics narrow range ({label})', partial(narrow_reports, days),
                 lambda result: result is not None and len(result) == len(days)
                 and all(report_matches(report, day) for report, day in zip(result, days, strict=True)))
-    measure('Mixed | History CSV (4900 rows)', partial(service.orders_csv, FIRST, LAST, statuses=HISTORY), csv_matches)
+    measure('Mixed | History CSV (4950 rows)', partial(service.orders_csv, FIRST, LAST, statuses=HISTORY), csv_matches)
 
     print_plans('Active first page (each lane)', *lanes)
     print_plans('Active ID hit', hit)

@@ -53,7 +53,7 @@ def test_concurrent_v2_migration_repairs_only_confirmed_unpaid(tmp_path):
         ('cliente', 'EN_ESPERA'), ('migracion_v2', 'BORRADOR'), ('migracion_v3', 'EN_ESPERA')]
     assert service.get_order(1)['payments'] == []
     with transaction(path, write=False) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 4
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 5
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
     backup, = tmp_path.glob('legacy.sqlite3.*.bak')
     with sqlite3.connect(f'{backup.as_uri()}?mode=ro', uri=True) as db:
@@ -103,14 +103,14 @@ def test_transition_retries_and_concurrent_delivery(service):
         service.update_status(order_id, 'ENVIADO', actor='administrador')
     assert service.history(order_id) == before
     assert service.get_order(order_id)['status'] == 'EN_ESPERA'
-    for status in ('EN_PROCESO', 'ENVIADO', 'COMPLETADO'):
+    for status in ('EN_PROCESO', 'ENVIADO'):
         service.update_status(order_id, status, actor='administrador')
         with pytest.raises(ValueError, match='Invalid or unauthorized order transition'):
             service.update_status(order_id, status, actor='administrador')
     assert service.list_orders(status='EN_ESPERA') == []
-    assert [o['id'] for o in service.list_orders(status='COMPLETADO')] == [order_id]
+    assert [o['id'] for o in service.list_orders(status='ENVIADO')] == [order_id]
     assert [h['new_status'] for h in service.history(order_id)] == [
-        'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO']
+        'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO']
 
     async def send():
         calls = []
@@ -123,8 +123,7 @@ def test_transition_retries_and_concurrent_delivery(service):
         await deliver_pending(service.path, sender, now=lambda: 100)
         assert calls == [{'chat_id': 123, 'text': f'Pedido #{order_id} · {message}'}
                          for message in ('👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.',
-                                         '🛵 ¡Tu pedido está en camino!',
-                                         '✅ Pedido entregado. ¡Gracias por elegir PolloSmart!')]
+                                         '🛵 ¡Tu pedido fue enviado! Ya va hacia tu dirección. ¡Gracias por elegir PolloSmart!')]
 
     asyncio.run(send())
 

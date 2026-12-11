@@ -2,8 +2,7 @@
 
 MESSAGES = {
     'EN_PROCESO': '👨‍🍳 ¡Aceptamos tu pedido! Ya lo estamos preparando.',
-    'ENVIADO': '🛵 ¡Tu pedido está en camino!',
-    'COMPLETADO': '✅ Pedido entregado. ¡Gracias por elegir PolloSmart!',
+    'ENVIADO': '🛵 ¡Tu pedido fue enviado! Ya va hacia tu dirección. ¡Gracias por elegir PolloSmart!',
     'CANCELADO': '❌ Cancelamos tu pedido.',
     'APROBADA': '❌ Aprobamos tu solicitud: cancelamos tu pedido.',
     'RECHAZADA': 'No pudimos aprobar tu solicitud de cancelación. Tu pedido sigue en curso.',

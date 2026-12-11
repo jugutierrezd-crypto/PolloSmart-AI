@@ -43,8 +43,8 @@ def recompute(path, start, end):
     by_category = Counter()
     for order_id, subtotal, fee, discount, done in db.execute('''
             SELECT o.id, o.subtotal, o.delivery_fee, o.discount,
-                   (SELECT max(changed_at) FROM order_history WHERE order_id = o.id AND new_status = 'COMPLETADO')
-            FROM orders o WHERE o.status = 'COMPLETADO' '''):
+                   (SELECT max(changed_at) FROM order_history WHERE order_id = o.id AND new_status = 'ENVIADO')
+            FROM orders o WHERE o.status = 'ENVIADO' '''):
         if done is None or not inside(local_day(done)):
             continue
         orders += 1
@@ -126,7 +126,7 @@ def verify(path, start=None, end=None, *, now=None):
         first, last = db.execute("SELECT min(date), max(date) FROM expenses").fetchone()
         states = dict(db.execute('SELECT status, count(*) FROM orders GROUP BY status'))
         methods = set(db.execute("SELECT DISTINCT payment_method FROM orders WHERE status <> 'BORRADOR'"))
-        pay = dict(db.execute("SELECT payment_status, count(*) FROM orders WHERE status = 'COMPLETADO' GROUP BY 1"))
+        pay = dict(db.execute("SELECT payment_status, count(*) FROM orders WHERE status = 'ENVIADO' GROUP BY 1"))
         names = [row[0] for row in db.execute('SELECT name FROM customers')]
         repeat = db.execute('''SELECT count(*) FROM (SELECT customer_id FROM orders WHERE status <> 'BORRADOR'
                                GROUP BY customer_id HAVING count(*) > 1)''').fetchone()[0]
@@ -146,10 +146,10 @@ def verify(path, start=None, end=None, *, now=None):
     print(f'Base: {path} · período {start} a {end}')
     check(all(n.startswith('FICTICIO') for n in names), 'Clientes marcados como FICTICIO', len(names))
     check(unsent == 0, 'Avisos de Telegram marcados como enviados (no escriben a nadie)')
-    check({'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'COMPLETADO', 'CANCELADO'} <= set(states),
+    check({'BORRADOR', 'EN_ESPERA', 'EN_PROCESO', 'ENVIADO', 'CANCELADO'} <= set(states),
           'Todos los estados presentes', states)
     check({('efectivo',), ('transferencia',)} <= methods, 'Efectivo y transferencia')
-    check(pay.get('PAGADO', 0) and pay.get('PENDIENTE', 0), 'Pagos recibidos y pendientes en completados', pay)
+    check(pay.get('PAGADO', 0) and pay.get('PENDIENTE', 0), 'Pagos recibidos y pendientes en enviados', pay)
     check(repeat >= 5, 'Clientes que repiten', repeat)
     check(sold_out >= 1, 'Algún producto agotado', sold_out)
     per_day = Counter(placed)
@@ -169,7 +169,7 @@ def verify(path, start=None, end=None, *, now=None):
               f'{shown[key]:,}' if isinstance(shown[key], int) else shown[key])
 
     # Historial: paginación completa sin duplicados ni huecos, y búsqueda sin tildes.
-    history = ('COMPLETADO', 'CANCELADO')
+    history = ('ENVIADO', 'CANCELADO')
     seen, offset, pages = [], 0, 0
     while True:
         rows, more = order_page(path, start, end, statuses=history, offset=offset, size=40)
@@ -184,7 +184,7 @@ def verify(path, start=None, end=None, *, now=None):
                   .strftime('%Y-%m-%d %H:%M:%S'))
         listed = db.execute('''SELECT count(*) FROM orders WHERE status IN (?, ?)
                                AND created_at >= ? AND created_at < ?''', (*history, *bounds)).fetchone()[0]
-        some = db.execute("SELECT customer_name FROM orders WHERE status = 'COMPLETADO' LIMIT 1").fetchone()[0]
+        some = db.execute("SELECT customer_name FROM orders WHERE status = 'ENVIADO' LIMIT 1").fetchone()[0]
         by_name = db.execute("SELECT count(*) FROM orders WHERE status IN (?, ?) AND customer_name = ? "
                              "AND created_at >= ? AND created_at < ?", (*history, some, *bounds)).fetchone()[0]
     check(len(seen) == len(set(seen)) == listed, 'Paginación del historial completa y sin duplicados',

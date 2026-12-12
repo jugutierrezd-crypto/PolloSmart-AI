@@ -346,4 +346,6 @@ data/                  bases SQLite locales (ignoradas por Git)
 
 ## Equipo
 
-Somos un equipo de tres personas.
+- Juan David Gutierrez Duque
+- Anderson Jhovanny Tapie Chinguad
+- Brayan Ricardo Pisso Ramírez
